@@ -38,16 +38,15 @@ class ObdService : Service() {
             .setContentIntent(open)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .build()
-        try {
-            ServiceCompat.startForeground(
-                this, 1, n,
-                if (Build.VERSION.SDK_INT >= 29) {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
-                        (if (TinkerdashApp.instance.sensors.hasLocationPermission()) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
-                } else 0,
-            )
-        } catch (e: Exception) {
-            // Missing runtime permission on some OEM builds: carry on without the foreground promotion.
+        val device = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
+        val location = if (Build.VERSION.SDK_INT >= 29 && TinkerdashApp.instance.sensors.hasLocationPermission())
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
+        // Android refuses the location type when the service starts while the app is in the
+        // background (auto-start from the car's Bluetooth), even with the permission granted. Fall
+        // back to connectedDevice alone, so the connection is kept alive and only the GPS route is lost.
+        val started = (location != 0 && tryForeground(n, device or location)) || tryForeground(n, device)
+        if (!started) {
+            // Not allowed at all (e.g. missing permission on some OEM builds): carry on without it.
             stopSelf()
             return START_NOT_STICKY
         }
@@ -57,6 +56,9 @@ class ObdService : Service() {
         }
         return START_NOT_STICKY
     }
+
+    private fun tryForeground(n: android.app.Notification, type: Int): Boolean =
+        runCatching { ServiceCompat.startForeground(this, 1, n, type) }.isSuccess
 
     override fun onDestroy() {
         wake?.let { if (it.isHeld) it.release() }

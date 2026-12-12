@@ -4,6 +4,22 @@ All notable changes to Tinkerdash. The format follows [Keep a Changelog](https:/
 
 ## Unreleased
 
+## [0.2.3] - 2026-12-12
+
+### Fixed
+- Live values could occasionally be lost or overwritten when phone sensors (GPS, G-meter) and the car updated at the same moment.
+- A storage error while recording (for example a full phone) could look like a lost connection and cause reconnect loops. Recording now stops quietly instead.
+- Two drives starting within the same second no longer overwrite each other's log.
+- When auto-start connected in the background, Android refused the background service because of its GPS part, so the connection could be stopped. It now falls back to running without GPS for that drive.
+- The connect screen asked for Bluetooth and notification permissions at the same time, and Android dropped the second request. It now asks once for Bluetooth, notifications and, with GPS logging on, location, so route maps work without visiting Settings first.
+- Fuel economy thresholds entered in mpg or km/L (gauge colours and alerts) were stored wrongly, and "above" and "below" were reversed for alerts. Alerts can now also use DBC signals.
+
+### Added
+- Auto-start settings point out when battery optimisation will stop auto-start from working, with a button to change it.
+
+### Known issues
+- Still signed with a temporary key: uninstall the previous version before installing this one.
+
 ## [0.2.2] - 2026-12-11
 
 ### Added
@@ -53,6 +69,7 @@ First public release.
 - Auto-start with the car's Bluetooth, home-screen widget, Tasker broadcast and HTTP upload.
 - A built-in simulator for a CAN car, a K-line car and a J1939 truck.
 
+[0.2.3]: https://github.com/lionblaze55/tinkerdash/releases/tag/v0.2.3
 [0.2.2]: https://github.com/lionblaze55/tinkerdash/releases/tag/v0.2.2
 [0.2.1]: https://github.com/lionblaze55/tinkerdash/releases/tag/v0.2.1
 [0.2.0]: https://github.com/lionblaze55/tinkerdash/releases/tag/v0.2.0

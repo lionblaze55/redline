@@ -16,6 +16,7 @@ import dev.tinkerdash.obd.core.obd.J1939
 import dev.tinkerdash.obd.core.obd.Monitors
 import dev.tinkerdash.obd.core.obd.ObdProtocol
 import dev.tinkerdash.obd.core.obd.ObdSession
+import dev.tinkerdash.obd.core.obd.Quantity
 import dev.tinkerdash.obd.core.perf.DragTimer
 import dev.tinkerdash.obd.core.perf.Dyno
 import dev.tinkerdash.obd.core.perf.SpeedDensity
@@ -185,5 +186,18 @@ class FeaturesTest {
         assertEquals("calc_boost", Integrations.variableName("calc.boost"))
         assertEquals("adapter_voltage", Integrations.variableName("adapter.voltage"))
         assertEquals("can_1D0_WHEEL_SPEED_FL", Integrations.variableName("can.1D0.WHEEL_SPEED_FL"))
+    }
+
+    @Test
+    fun `thresholds typed in display units convert back exactly`() {
+        val us = dev.tinkerdash.obd.core.data.UnitFormatter(dev.tinkerdash.obd.core.data.AppSettings())
+        assertEquals(100.0, us.toCanonical(Quantity.TEMPERATURE, 212.0), 1e-9)          // °F -> °C
+        assertEquals(11.7608, us.toCanonical(Quantity.ECONOMY, 20.0), 1e-3)            // 20 mpg -> L/100 km
+        assertEquals(20.0, us.convert(Quantity.ECONOMY, us.toCanonical(Quantity.ECONOMY, 20.0)), 1e-9)
+        assertTrue(us.inverted(Quantity.ECONOMY))
+        val metric = dev.tinkerdash.obd.core.data.UnitFormatter(dev.tinkerdash.obd.core.data.AppSettings(imperial = false,
+            economyUnit = dev.tinkerdash.obd.core.data.EconomyUnit.L_100KM))
+        assertEquals(8.5, metric.toCanonical(Quantity.ECONOMY, 8.5), 1e-9)
+        assertTrue(!metric.inverted(Quantity.ECONOMY))
     }
 }

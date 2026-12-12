@@ -12,6 +12,13 @@ updates:
       everything-else:
         patterns: ["*"]
     open-pull-requests-limit: 5
+    # Major Android Gradle Plugin and Gradle releases need a manual migration (AGP 9 changes how
+    # Kotlin is applied), so they'd only ever fail CI here. Do those upgrades by hand.
+    ignore:
+      - dependency-name: "com.android.application"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "gradle-wrapper"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

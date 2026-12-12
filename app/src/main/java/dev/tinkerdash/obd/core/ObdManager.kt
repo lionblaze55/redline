@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -158,7 +159,7 @@ class ObdManager(
     private var job: Job? = null
     private var transport: Transport? = null
     private var session: ObdSession? = null
-    private var recorder: SessionStore.Recorder? = null
+    @Volatile private var recorder: SessionStore.Recorder? = null
     // Set when the user asks to disconnect (or a new connect replaces this one). Every loop checks it
     // so we stop promptly and never auto-reconnect against the user's wishes.
     @Volatile private var userDisconnect = false
@@ -170,7 +171,8 @@ class ObdManager(
     private var lastTick = 0L
 
     // alert state: rule id -> currently tripped
-    private val tripped = HashMap<String, Boolean>()
+    // Alerts are checked from the poll loop and from phone-sensor callbacks, so this must be thread-safe.
+    private val tripped = ConcurrentHashMap<String, Boolean>()
 
     val connected get() = _state.value is ConnState.Connected
     val adapterInfo: AdapterInfo? get() = (_state.value as? ConnState.Connected)?.info
@@ -194,7 +196,7 @@ class ObdManager(
     fun resetTrip() {
         tripDistance = 0.0; tripFuel = 0.0; tripTime = 0.0
         // Averages are derived from the totals, so clear them too rather than leave stale values on screen.
-        _values.value = _values.value - setOf(Calculated.TRIP_ECONOMY.key, Calculated.TRIP_AVG_SPEED.key)
+        _values.update { it - setOf(Calculated.TRIP_ECONOMY.key, Calculated.TRIP_AVG_SPEED.key) }
         publish(mapOf(Calculated.TRIP_DISTANCE.key to 0.0, Calculated.TRIP_FUEL.key to 0.0, Calculated.TRIP_TIME.key to 0.0))
         log("Trip reset")
     }
@@ -288,7 +290,7 @@ class ObdManager(
         session = null
         tripped.clear()
         // Don't leave stale live readings on gauges; trip figures survive reconnects.
-        _values.value = _values.value.filterKeys { it.startsWith("trip.") }
+        _values.update { v -> v.filterKeys { it.startsWith("trip.") } }
     }
 
     // Trip counters at the moment the current recording started, so each log stores only its own
@@ -531,13 +533,13 @@ class ObdManager(
      */
     private fun publish(update: Map<String, Double>, time: Long = System.currentTimeMillis()) {
         if (update.isEmpty()) return
-        val m = HashMap(_values.value)
         for ((k, v) in update) {
-            m[k] = v
             history(k).add(time, v.toFloat())
             recorder?.record(time, k, v)
         }
-        _values.value = m
+        // publish() runs on the poll loop and on the main thread (phone sensors). update {} makes the
+        // read-modify-write atomic, so one thread can't overwrite values the other just added.
+        _values.update { old -> HashMap(old).apply { putAll(update) } }
         checkAlerts(update, time)
     }
 
@@ -625,15 +627,13 @@ class ObdManager(
         }
         recorder?.let { it.distanceKm = tripDistance - recorderTripBase; it.fuelL = tripFuel - recorderFuelBase }
 
-        val m = HashMap(_values.value)
         for ((k, x) in out) {
-            m[k] = x
             if (!x.isNaN() && !k.startsWith("trip.")) {
                 history(k).add(now, x.toFloat())
                 recorder?.record(now, k, x)
             }
         }
-        _values.value = m
+        _values.update { old -> HashMap(old).apply { putAll(out) } }
         checkAlerts(out, now)
     }
 

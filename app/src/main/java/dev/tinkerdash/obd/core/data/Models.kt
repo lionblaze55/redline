@@ -253,6 +253,29 @@ class UnitFormatter(val s: AppSettings) {
     }
 
     /**
+     * The inverse of [convert]: a value typed in display units back to canonical units, for
+     * thresholds the user enters. Most conversions are linear, but fuel economy in mpg or km/L is
+     * a reciprocal of L/100 km, so it's handled exactly rather than by a linear inverse.
+     */
+    fun toCanonical(q: Quantity, v: Double): Double {
+        if (q == Quantity.ECONOMY) return when (s.economyUnit) {
+            EconomyUnit.L_100KM -> v
+            EconomyUnit.MPG_US -> if (v > 0) 235.215 / v else Double.NaN
+            EconomyUnit.MPG_UK -> if (v > 0) 282.481 / v else Double.NaN
+            EconomyUnit.KM_L -> if (v > 0) 100 / v else Double.NaN
+        }
+        val a = convert(q, 0.0)
+        val b = convert(q, 1.0) - a
+        return if (b == 0.0) v else (v - a) / b
+    }
+
+    /**
+     * True when a higher display value means a lower canonical value (mpg and km/L versus L/100 km).
+     * "Above 20 mpg" is then "below 11.8 L/100 km", so alert directions must be flipped.
+     */
+    fun inverted(q: Quantity): Boolean = q == Quantity.ECONOMY && s.economyUnit != EconomyUnit.L_100KM
+
+    /**
      * Fuel economy is stored as L/100 km. mpg = 235.215 / L/100 km (US) or 282.481 (UK). Capped at 99.9 for
      * coasting.
      */

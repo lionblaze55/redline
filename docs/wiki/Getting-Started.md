@@ -28,7 +28,7 @@ The port is a 16-pin trapezoid connector, almost always within reach of the driv
 2. Turn the ignition on. The engine doesn't need to be running, but some cars only answer with the engine on.
 3. **Bluetooth Classic adapters** (most of them): pair the adapter in Android's Bluetooth settings first. The PIN is usually `1234` or `0000`. **Bluetooth LE adapters** don't need pairing. **Wi-Fi adapters**: join the adapter's Wi-Fi network first.
 4. Open Tinkerdash and tap **Connect** in the top right. The connect sheet opens.
-5. Allow the Bluetooth permission when asked (on Android 12 and later it's called *Nearby devices*). On Android 13 and later you'll also be asked about notifications; allowing them lets the app show the *Connected* notification that keeps the link alive in the background.
+5. Allow the permissions Tinkerdash asks for: Bluetooth (on Android 12 and later it's called *Nearby devices*) to find your adapter; notifications (Android 13 and later) for the *Connected* notification that keeps the link alive in the background; and location, for the route map in your drive logs. Only Bluetooth is required; you can turn GPS logging off in Settings.
 6. Pick your adapter. Tinkerdash resets it, finds your car's protocol, and reads which sensors the car supports. On older K-line cars this takes up to 20 seconds; on modern cars, a few seconds.
 
 When the status dot turns green, you're connected. The [Dashboard](Dashboards.md) starts showing values, and the drive is recorded under **Logs**.

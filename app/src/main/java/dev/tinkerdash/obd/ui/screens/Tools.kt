@@ -208,6 +208,7 @@ fun AlertsContent(app: TinkerdashApp) {
     val rules by app.store.alerts.collectAsState()
     val settings by app.store.settings.collectAsState()
     val custom by app.store.customPids.collectAsState()
+    val dbc by app.store.dbc.collectAsState()
     val fmt = remember(settings) { UnitFormatter(settings) }
     var editing by remember { mutableStateOf<AlertRule?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -220,12 +221,13 @@ fun AlertsContent(app: TinkerdashApp) {
             if (rules.isEmpty()) Text("No alerts.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             rules.forEachIndexed { i, r ->
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                val m = MetricCatalog.find(r.key, custom)
+                val m = MetricCatalog.find(r.key, custom, dbc)
                 Row(Modifier.fillMaxWidth().clickable { editing = r }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(m?.name ?: r.key, style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            (if (r.above) "Above " else "Below ") + (m?.let { fmt.withUnit(it, r.threshold) } ?: r.threshold.toString()),
+                            (if (r.above != (m != null && fmt.inverted(m.quantity))) "Above " else "Below ") +
+                                (m?.let { fmt.withUnit(it, r.threshold) } ?: r.threshold.toString()),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -249,10 +251,12 @@ fun AlertsContent(app: TinkerdashApp) {
 private fun AlertDialogEditor(app: TinkerdashApp, r: AlertRule, onDismiss: () -> Unit, onSave: (AlertRule) -> Unit, onDelete: () -> Unit) {
     val settings by app.store.settings.collectAsState()
     val custom by app.store.customPids.collectAsState()
+    val dbc by app.store.dbc.collectAsState()
     val fmt = remember(settings) { UnitFormatter(settings) }
     var key by remember { mutableStateOf(r.key) }
-    var above by remember { mutableStateOf(r.above) }
-    val m = MetricCatalog.find(key, custom)
+    val m = MetricCatalog.find(key, custom, dbc)
+    // The rule is stored in canonical units; "above" is shown as the user sees it (flipped for mpg).
+    var above by remember(key) { mutableStateOf(if (m != null && fmt.inverted(m.quantity)) !r.above else r.above) }
     var value by remember(key) { mutableStateOf(m?.let { fmt1(fmt.convert(it.quantity, r.threshold)) } ?: r.threshold.toString()) }
     var pick by remember { mutableStateOf(false) }
     AlertDialog(
@@ -263,7 +267,7 @@ private fun AlertDialogEditor(app: TinkerdashApp, r: AlertRule, onDismiss: () ->
                 Box {
                     OutlinedButton(onClick = { pick = true }, Modifier.fillMaxWidth()) { Text(m?.name ?: key) }
                     DropdownMenu(pick, { pick = false }) {
-                        MetricCatalog.all(custom).filter { !it.key.startsWith("trip.") }.forEach { mm ->
+                        MetricCatalog.all(custom, dbc).filter { !it.key.startsWith("trip.") }.forEach { mm ->
                             DropdownMenuItem(text = { Text(mm.name) }, onClick = { key = mm.key; pick = false })
                         }
                     }
@@ -276,8 +280,10 @@ private fun AlertDialogEditor(app: TinkerdashApp, r: AlertRule, onDismiss: () ->
         confirmButton = {
             TextButton(onClick = {
                 val d = value.replace(',', '.').toDoubleOrNull() ?: return@TextButton
-                val canon = m?.let { val a = fmt.convert(it.quantity, 0.0); val b = fmt.convert(it.quantity, 1.0) - a; if (b == 0.0) d else (d - a) / b } ?: d
-                onSave(r.copy(key = key, above = above, threshold = canon))
+                val canon = m?.let { fmt.toCanonical(it.quantity, d) } ?: d
+                if (canon.isNaN()) return@TextButton
+                val storedAbove = if (m != null && fmt.inverted(m.quantity)) !above else above
+                onSave(r.copy(key = key, above = storedAbove, threshold = canon))
             }) { Text("Save") }
         },
         dismissButton = {
@@ -318,6 +324,25 @@ fun IntegrationsContent(app: TinkerdashApp) {
             }
             ToggleRow("Stop and save the log when it disconnects", null, s.autoStopOnDisconnect) { v -> app.store.update { it.copy(autoStopOnDisconnect = v) } }
             ToggleRow("Open dashboard mode on connect", null, s.dashboardOnConnect) { v -> app.store.update { it.copy(dashboardOnConnect = v) } }
+            if (s.autoStartDevice.isNotEmpty()) {
+                // Android 12+ only lets a background app start its foreground service (which keeps the
+                // connection alive) if battery optimisation is off for it. Without that, auto-start
+                // connects but Android may stop it shortly after.
+                var unrestricted by remember { mutableStateOf(isUnrestricted(ctx)) }
+                val settingsLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                    ActivityResultContracts.StartActivityForResult(),
+                ) { unrestricted = isUnrestricted(ctx) }
+                if (!unrestricted) NavRow(
+                    "Let Tinkerdash run in the background",
+                    "Needed for auto-start to work reliably. Choose Tinkerdash and set it to Unrestricted or Don't optimise.",
+                ) {
+                    runCatching { settingsLauncher.launch(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                }
+                if (s.lastTarget == null) Text(
+                    "Connect to your OBD adapter once first, so Tinkerdash knows which one to use.",
+                    Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                )
+            }
             Text(
                 "Pick your car's stereo or hands-free. When it connects, Tinkerdash connects to your OBD adapter (the last one you used).",
                 Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -718,3 +743,8 @@ fun CanMonitorContent(app: TinkerdashApp, autoMonitor: Boolean = false) {
         item { Spacer(Modifier.height(24.dp)) }
     }
 }
+
+/** True if battery optimisation is off for Tinkerdash (always true before Android 6, which didn't have it). */
+private fun isUnrestricted(ctx: Context): Boolean =
+    Build.VERSION.SDK_INT < 23 ||
+        (ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(ctx.packageName)

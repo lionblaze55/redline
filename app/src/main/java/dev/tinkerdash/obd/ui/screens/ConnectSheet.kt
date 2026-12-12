@@ -91,15 +91,22 @@ fun ConnectSheet(app: TinkerdashApp, onDismiss: () -> Unit) {
     val state by app.obd.state.collectAsState()
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var granted by remember { mutableStateOf(hasAll(ctx, btPermissions())) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
-        granted = r.values.all { it }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        // Only Bluetooth is required here; notifications and location are optional extras.
+        granted = hasAll(ctx, btPermissions())
+        app.sensors.update()
     }
-    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) {
-        if (!granted) launcher.launch(btPermissions())
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        // Ask for everything in one request: Android shows only one permission request at a time,
+        // so launching two back to back silently drops the second.
+        val wanted = buildList {
+            addAll(btPermissions())
+            // Keeps the "Connected" notification (and so the connection) alive in the background.
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+            // GPS logging is on by default; without this the route map stays empty.
+            if (app.store.settings.value.gpsLogging) add(Manifest.permission.ACCESS_FINE_LOCATION)
+        }.distinct().filter { ContextCompat.checkSelfPermission(ctx, it) != PackageManager.PERMISSION_GRANTED }
+        if (wanted.isNotEmpty()) launcher.launch(wanted.toTypedArray())
     }
 
     val btAdapter = remember { (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter }

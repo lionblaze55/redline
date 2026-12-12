@@ -312,9 +312,7 @@ fun TileEditor(
     fun toCanonical(s: String): Double? {
         val m = metric ?: return null
         val d = s.replace(',', '.').toDoubleOrNull() ?: return null
-        // invert linear conversion numerically (all our conversions are affine)
-        val a = fmt.convert(m.quantity, 0.0); val b = fmt.convert(m.quantity, 1.0) - a
-        return if (b == 0.0) d else (d - a) / b
+        return fmt.toCanonical(m.quantity, d).takeUnless { it.isNaN() }
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),

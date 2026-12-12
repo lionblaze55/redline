@@ -94,11 +94,18 @@ class SessionStore(private val dir: File) {
         @Synchronized fun record(time: Long, key: String, value: Double) {
             if (closed || value.isNaN() || value.isInfinite()) return
             keys += key
-            writer.write((time - start).toString()); writer.write(","); writer.write(key); writer.write(",")
-            writer.write(if (value == Math.rint(value) && kotlin.math.abs(value) < 1e9) value.toLong().toString() else String.format(Locale.US, "%.4f", value))
-            writer.write("\n")
-            val now = System.currentTimeMillis()
-            if (now - lastFlush > 3_000) { writer.flush(); lastFlush = now; writeMeta(now) }
+            try {
+                writer.write((time - start).toString()); writer.write(","); writer.write(key); writer.write(",")
+                writer.write(if (value == Math.rint(value) && kotlin.math.abs(value) < 1e9) value.toLong().toString() else String.format(Locale.US, "%.4f", value))
+                writer.write("\n")
+                val now = System.currentTimeMillis()
+                if (now - lastFlush > 3_000) { writer.flush(); lastFlush = now; writeMeta(now) }
+            } catch (e: java.io.IOException) {
+                // Storage full or gone. Stop recording rather than let the error reach the poll loop,
+                // where it would look like a lost connection and trigger reconnects.
+                closed = true
+                runCatching { writer.close() }
+            }
         }
 
         /**
@@ -136,7 +143,10 @@ class SessionStore(private val dir: File) {
     /** Start a new recording, named after the current time. */
     fun startRecording(): Recorder {
         val now = System.currentTimeMillis()
-        val id = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(now))
+        val base = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(now))
+        // Two recordings can start in the same second (a quick reconnect); never overwrite the first.
+        var id = base; var n = 2
+        while (File(dir, "$id.csv").exists()) id = "$base-${n++}"
         return Recorder(id, now)
     }
 

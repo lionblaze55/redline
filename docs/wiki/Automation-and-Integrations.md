@@ -12,7 +12,9 @@ OBD adapters never connect to your phone by themselves, but your car's stereo or
 
 From then on, when your phone connects to the car's Bluetooth, Tinkerdash connects to the OBD adapter, even if the app isn't open. When the car's Bluetooth disconnects, it disconnects and saves the drive log. Turn on **Open dashboard mode on connect** as well for a fully hands-off start.
 
-If auto-start doesn't fire reliably, your phone's battery optimisation is probably stopping it. Set Tinkerdash's battery usage to **Unrestricted** (Android Settings › Apps › Tinkerdash › Battery). Samsung, Xiaomi and Huawei phones are particularly aggressive here.
+On Android 12 and later, an app that's started in the background (as auto-start is) may only keep its connection running if battery optimisation is off for it. If it's on, the auto-start settings show **Let Tinkerdash run in the background**: tap it, pick Tinkerdash and choose *Unrestricted* or *Don't optimise*. Samsung, Xiaomi and Huawei phones have extra battery savers of their own; allow Tinkerdash there too if auto-start still stops.
+
+When auto-start connects with the app in the background, Android doesn't let it use GPS until you open the app, so the route for that drive may be missing. Everything else is logged as normal.
 
 ## Home-screen widget
 
