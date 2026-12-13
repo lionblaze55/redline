@@ -1,6 +1,6 @@
 # Calculated values
 
-Some of the most useful numbers aren't reported by the car directly. Tinkerdash works them out from the sensors it can read, using whichever source your car supports best. They appear in the **Calculated** group in [Live data](Live-Data.md) and can go on any dashboard.
+Some of the most useful numbers aren't reported by the car directly. Redline works them out from the sensors it can read, using whichever source your car supports best. They appear in the **Calculated** group in [Live data](Live-Data.md) and can go on any dashboard.
 
 All calculations happen in metric units and are converted for display.
 
@@ -18,7 +18,7 @@ Lambda comes from the commanded lambda PID (44) if the car has it, otherwise the
 
 ## Airflow
 
-If the car has a mass air flow sensor (PID 10), that's used. If not, Tinkerdash estimates it with the speed-density method many ECUs use themselves:
+If the car has a mass air flow sensor (PID 10), that's used. If not, Redline estimates it with the speed-density method many ECUs use themselves:
 
 ```
 air (g/s) = RPM / 2 / 60 × displacement (L) × VE × MAP (kPa) / intake temp (K) × 28.97 / 8.314

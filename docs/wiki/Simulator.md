@@ -1,6 +1,6 @@
 # Simulator
 
-Tinkerdash has a built-in simulated adapter, so you can try every screen without hardware, and so the code can be tested without a car. Open the connect sheet and pick one of the three options under **No adapter?**
+Redline has a built-in simulated adapter, so you can try every screen without hardware, and so the code can be tested without a car. Open the connect sheet and pick one of the three options under **No adapter?**
 
 It isn't a mock that returns canned values to the app. It's a software ELM327 that the app talks to exactly as it talks to a real adapter: it answers AT commands, honours the echo, spaces and headers settings, and produces byte-accurate CAN (ISO-TP) or K-line frames. Everything above it (initialisation, protocol detection, parsing, multi-PID batching, trouble codes) runs for real.
 

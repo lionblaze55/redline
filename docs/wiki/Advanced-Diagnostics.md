@@ -6,9 +6,9 @@ These sections sit below the basic diagnostics on the Diagnose tab. Each one rea
 
 Standard OBD-II only covers emissions-related ECUs. The rest of the car (ABS, airbags, body control, instrument cluster, climate, transmission on some makes) has its own codes that a basic scanner never sees. **Scan all modules** looks for them.
 
-How it works: for every diagnostic address from 700 to 7F7 (11-bit CAN), Tinkerdash sends a UDS *ReadDTCInformation* request (`19 02 FF`) and listens for an answer on the address + 8, which is the layout most makes use. If a module rejects UDS, it falls back to KWP2000 *ReadDTCByStatus* (`18 00 FF 00`). Modules that support it also report a name (UDS identifier F197). A full scan takes about a minute.
+How it works: for every diagnostic address from 700 to 7F7 (11-bit CAN), Redline sends a UDS *ReadDTCInformation* request (`19 02 FF`) and listens for an answer on the address + 8, which is the layout most makes use. If a module rejects UDS, it falls back to KWP2000 *ReadDTCByStatus* (`18 00 FF 00`). Modules that support it also report a name (UDS identifier F197). A full scan takes about a minute.
 
-Each module found shows its request and response address, the protocol it spoke, and its codes. UDS codes look like **C0035-11**: the base code plus a *failure type* byte that says what kind of fault it is (here, 11 = circuit short to ground). Tinkerdash describes the common failure types.
+Each module found shows its request and response address, the protocol it spoke, and its codes. UDS codes look like **C0035-11**: the base code plus a *failure type* byte that says what kind of fault it is (here, 11 = circuit short to ground). Redline describes the common failure types.
 
 Codes are labelled **Stored** (confirmed), **Pending** or **History** (was present at some point but isn't now).
 
@@ -35,7 +35,7 @@ A result close to its limit is a fault in the making. Mode 06 is on CAN cars onl
 
 ## O2 sensor tests (Mode 05)
 
-Older non-CAN cars report oxygen sensor tests through Mode 05 instead: rich/lean switching thresholds, switch times, and minimum and maximum voltages, each with limits. Tinkerdash shows this section instead of Mode 06 on K-line and J1850 cars.
+Older non-CAN cars report oxygen sensor tests through Mode 05 instead: rich/lean switching thresholds, switch times, and minimum and maximum voltages, each with limits. Redline shows this section instead of Mode 06 on K-line and J1850 cars.
 
 ## Emissions details (Mode 09)
 

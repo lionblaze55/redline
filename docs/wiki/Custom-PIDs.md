@@ -20,7 +20,7 @@ Tap **Add** and fill in:
 
 **Test now** sends the request to the car straight away and shows the raw bytes and the result, so you can check the equation before saving.
 
-Where do requests and equations come from? Owner forums, community PID lists for your make, and the Torque PID files people share. Tinkerdash doesn't ship any manufacturer PID lists.
+Where do requests and equations come from? Owner forums, community PID lists for your make, and the Torque PID files people share. Redline doesn't ship any manufacturer PID lists.
 
 ## The equation language
 
@@ -93,10 +93,10 @@ Transmission fluid temp,ATF temp,221940,A-40,0,150,°C,7E1
 Extra columns, such as diagnostic start and stop commands, are ignored. Rows are skipped, with the reason shown, if:
 
 - the request isn't valid hex,
-- the equation refers to other sensors (`Val{...}`) or lookup tables, which Tinkerdash doesn't support yet,
+- the equation refers to other sensors (`Val{...}`) or lookup tables, which Redline doesn't support yet,
 - the equation doesn't parse.
 
-**Export** saves all your custom PIDs to `tinkerdash-pids.csv` in the same format, so you can back them up or share them.
+**Export** saves all your custom PIDs to `redline-pids.csv` in the same format, so you can back them up or share them.
 
 ## Tips
 

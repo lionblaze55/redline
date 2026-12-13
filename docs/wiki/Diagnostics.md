@@ -20,9 +20,9 @@ Codes from every emissions-related ECU (engine, transmission, and any others tha
 
 ### Reading a code
 
-A code like **P0301** reads as: **P** powertrain, **0** generic (the same meaning on every car), **3** ignition system or misfire, **01** cylinder 1. A second digit of **1** (P1xxx) means a manufacturer-specific code; the description Tinkerdash gives for those is only the general area, so look the code up for your make.
+A code like **P0301** reads as: **P** powertrain, **0** generic (the same meaning on every car), **3** ignition system or misfire, **01** cylinder 1. A second digit of **1** (P1xxx) means a manufacturer-specific code; the description Redline gives for those is only the general area, so look the code up for your make.
 
-Tinkerdash has specific descriptions for the most common generic codes. For the rest, it describes the area the code belongs to.
+Redline has specific descriptions for the most common generic codes. For the rest, it describes the area the code belongs to.
 
 ### Clearing codes
 

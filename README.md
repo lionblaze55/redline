@@ -1,10 +1,10 @@
-# Tinkerdash
+# Redline
 
-[![Build](https://github.com/lionblaze55/tinkerdash/actions/workflows/build.yml/badge.svg)](https://github.com/lionblaze55/tinkerdash/actions/workflows/build.yml)
+[![Build](https://github.com/lionblaze55/redline/actions/workflows/build.yml/badge.svg)](https://github.com/lionblaze55/redline/actions/workflows/build.yml)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Support on Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/lionblaze55)
 
-Tinkerdash is an OBD-II app for Android. Plug a cheap adapter into your car and you get live gauges, trouble codes, drive logs and performance timers, without the cluttered screens most OBD apps have. It's written in Kotlin with Jetpack Compose and is compatible with most Bluetooth and Wi-Fi OBD-II adapters, including budget ELM327 clones.
+Redline is an OBD-II app for Android. Plug a cheap adapter into your car and you get live gauges, trouble codes, drive logs and performance timers, without the cluttered screens most OBD apps have. It's written in Kotlin with Jetpack Compose and is compatible with most Bluetooth and Wi-Fi OBD-II adapters, including budget ELM327 clones.
 
 <p>
   <img src="docs/screenshots/01-dashboard.webp" width="200" alt="Dashboard">
@@ -22,7 +22,7 @@ Tinkerdash is an OBD-II app for Android. Plug a cheap adapter into your car and 
   <img src="docs/screenshots/21-j1939-dashboard.webp" width="200" alt="J1939 truck">
 </p>
 
-**[Website](https://lionblaze55.github.io/tinkerdash/) · [Docs](https://github.com/lionblaze55/tinkerdash/wiki) · [⬇ Download the latest APK](https://github.com/lionblaze55/tinkerdash/releases/latest/download/tinkerdash.apk)** · [All releases](https://github.com/lionblaze55/tinkerdash/releases) · [Support on Ko-fi](https://ko-fi.com/lionblaze55)
+**[Website](https://lionblaze55.github.io/redline/) · [Docs](https://github.com/lionblaze55/redline/wiki) · [⬇ Download the latest APK](https://github.com/lionblaze55/redline/releases/latest/download/redline.apk)** · [All releases](https://github.com/lionblaze55/redline/releases) · [Support on Ko-fi](https://ko-fi.com/lionblaze55)
 
 You'll need Android 7.0 or newer. Don't have an adapter yet? The app has a built-in simulator, so you can try everything first.
 
@@ -57,23 +57,23 @@ You'll need Android 7.0 or newer. Don't have an adapter yet? The app has a built
 - Custom PIDs with your own headers and Torque-style equations like `(A*256+B)/4`. You can import and export Torque-format CSV files.
 - A CAN bus monitor. Load a DBC file (opendbc from comma.ai is a good place to start) and put things like wheel speeds or steering angle on a dashboard.
 - Profiles for each car, with engine size, fuel type, tank size and weight.
-- Automation: start when your car's Bluetooth connects and save the log when it disconnects. There's also a home-screen widget, a broadcast for Tasker (`dev.tinkerdash.obd.LIVE_DATA`), and JSON upload to your own server.
+- Automation: start when your car's Bluetooth connects and save the log when it disconnects. There's also a home-screen widget, a broadcast for Tasker (`dev.redline.obd.LIVE_DATA`), and JSON upload to your own server.
 - An adapter console and a traffic log you can share when something isn't working.
 - The simulator covers a CAN car, a K-line car and a J1939 truck, plus a CAN broadcast bus, so every screen works without hardware.
 
-Tinkerdash doesn't ship anyone else's PID lists or DBC files. You bring the ones you want.
+Redline doesn't ship anyone else's PID lists or DBC files. You bring the ones you want.
 
 ## Documentation
 
-The [wiki](https://github.com/lionblaze55/tinkerdash/wiki) explains every feature in detail: [getting started](docs/wiki/Getting-Started.md), [choosing an adapter](docs/wiki/Choosing-an-Adapter.md), [diagnostics](docs/wiki/Diagnostics.md), [custom PIDs](docs/wiki/Custom-PIDs.md), [automation](docs/wiki/Automation-and-Integrations.md), [troubleshooting](docs/wiki/Troubleshooting.md) and more. Its source is in [`docs/wiki/`](docs/wiki/), so it's updated through normal pull requests.
+The [wiki](https://github.com/lionblaze55/redline/wiki) explains every feature in detail: [getting started](docs/wiki/Getting-Started.md), [choosing an adapter](docs/wiki/Choosing-an-Adapter.md), [diagnostics](docs/wiki/Diagnostics.md), [custom PIDs](docs/wiki/Custom-PIDs.md), [automation](docs/wiki/Automation-and-Integrations.md), [troubleshooting](docs/wiki/Troubleshooting.md) and more. Its source is in [`docs/wiki/`](docs/wiki/), so it's updated through normal pull requests.
 
 ## Building it
 
 You'll need JDK 17 or newer and Android SDK 36. Open the project in Android Studio, or build from the command line:
 
 ```
-git clone https://github.com/lionblaze55/tinkerdash
-cd tinkerdash
+git clone https://github.com/lionblaze55/redline
+cd redline
 ```
 
 ```
@@ -111,7 +111,7 @@ Nothing in `core/` depends on Compose, and apart from the Android transports it'
 
 ## Support
 
-Tinkerdash is free and will stay that way. If it saved you a trip to the shop, you can buy me a coffee:
+Redline is free and will stay that way. If it saved you a trip to the shop, you can buy me a coffee:
 
 [![Support me on Ko-fi](https://img.shields.io/badge/Buy%20me%20a%20coffee-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/lionblaze55)
 

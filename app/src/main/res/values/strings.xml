@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">Tinkerdash</string>
+    <string name="app_name">Redline</string>
     <string name="widget_desc">Three live values from your car on the home screen</string>
 </resources>

@@ -35,7 +35,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: tinkerdash-apk
+          name: redline-apk
           path: app/build/outputs/apk/release/*.apk
 
       - name: Upload reports

@@ -19,11 +19,11 @@ A tip for finding signals: watch the highlighted bytes while you do one thing at
 
 ### Adapter speed matters here
 
-A busy CAN bus carries several thousand frames a second. Cheap ELM327 clones can't keep up: their buffer fills, they print `BUFFER FULL`, and frames are lost. Tinkerdash restarts monitoring when that happens, but you'll miss data. OBDLink and other STN-based adapters handle full bus traffic much better.
+A busy CAN bus carries several thousand frames a second. Cheap ELM327 clones can't keep up: their buffer fills, they print `BUFFER FULL`, and frames are lost. Redline restarts monitoring when that happens, but you'll miss data. OBDLink and other STN-based adapters handle full bus traffic much better.
 
 ## DBC files
 
-A DBC file describes which bits of which messages mean what on a particular car. The best free source is comma.ai's [opendbc](https://github.com/commaai/opendbc) project (MIT licence), with files for hundreds of models. Tinkerdash doesn't ship any; you load the one for your car.
+A DBC file describes which bits of which messages mean what on a particular car. The best free source is comma.ai's [opendbc](https://github.com/commaai/opendbc) project (MIT licence), with files for hundreds of models. Redline doesn't ship any; you load the one for your car.
 
 1. Download the `.dbc` file for your car to your phone.
 2. In the CAN bus monitor, tap **Signal definitions (DBC)** and pick the file.
@@ -33,7 +33,7 @@ Only one DBC is loaded at a time; tapping the row again replaces it. **Remove DB
 
 ### Using DBC signals on gauges
 
-Once a DBC is loaded, its signals appear in the gauge picker under **CAN bus**, with keys like `can.1D0.WHEEL_SPEED_FL`. When a dashboard page shows any of them, Tinkerdash stops polling and instead listens to the bus, with a hardware filter (`ATCF`/`ATCM`) set to just the messages it needs, so even clone adapters can keep up. Standard OBD values on the same page won't update while it's listening; it's best to give CAN signals their own page.
+Once a DBC is loaded, its signals appear in the gauge picker under **CAN bus**, with keys like `can.1D0.WHEEL_SPEED_FL`. When a dashboard page shows any of them, Redline stops polling and instead listens to the bus, with a hardware filter (`ATCF`/`ATCM`) set to just the messages it needs, so even clone adapters can keep up. Standard OBD values on the same page won't update while it's listening; it's best to give CAN signals their own page.
 
 Signals are shown in the DBC's own units, without conversion.
 

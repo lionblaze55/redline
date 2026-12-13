@@ -1,6 +1,6 @@
 # Code recipes
 
-Step-by-step guides for the most common changes. Paths are relative to `app/src/main/java/dev/tinkerdash/obd/`.
+Step-by-step guides for the most common changes. Paths are relative to `app/src/main/java/dev/redline/obd/`.
 
 ## Add a standard PID
 
@@ -50,13 +50,13 @@ As for a setting, but in `VehicleProfile` (`Models.kt`), `Store.setProfiles()`/`
 
 1. Implement `core/transport/Transport`: `connect()` throws `TransportException` with a user-facing message; incoming bytes go into the `incoming` channel; close the channel when the link dies so the poll loop notices.
 2. Add a `ConnectTarget` subclass with `encode()` and a case in `ConnectTarget.decode()` so auto-connect can remember it.
-3. Build it in `TinkerdashApp.createTransport()`.
+3. Build it in `RedlineApp.createTransport()`.
 4. Add it to the connect sheet (`ui/screens/ConnectSheet.kt`).
 
 ## Add a screen under More
 
 1. Add an entry to the `Sub` enum in `ui/screens/More.kt` and a `NavRow` in the menu.
-2. Write the content as a `@Composable fun XxxContent(app: TinkerdashApp)` (in `More.kt` for small settings-style screens, `Tools.kt` for tools).
+2. Write the content as a `@Composable fun XxxContent(app: RedlineApp)` (in `More.kt` for small settings-style screens, `Tools.kt` for tools).
 3. If it shows live values, `subscribe` in a `DisposableEffect` and `unsubscribe` in `onDispose`. Forgetting to unsubscribe keeps those PIDs polled forever and slows everything down.
 4. Reuse `Panel`, `SectionLabel`, `ToggleRow`, `NavRow` and `EmptyState` from `ui/components/Common.kt` so it matches the rest of the app.
 

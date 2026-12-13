@@ -12,7 +12,7 @@ body:
   - type: textarea
     id: idea
     attributes:
-      label: How could Tinkerdash help?
+      label: How could Redline help?
   - type: textarea
     id: context
     attributes:

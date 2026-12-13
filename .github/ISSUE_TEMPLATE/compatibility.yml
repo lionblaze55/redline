@@ -1,5 +1,5 @@
 name: Adapter or car report
-description: Tell us how Tinkerdash works with your adapter or car (working or not)
+description: Tell us how Redline works with your adapter or car (working or not)
 labels: [compatibility]
 body:
   - type: markdown

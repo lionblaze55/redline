@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "Tinkerdash"
+rootProject.name = "Redline"
 include(":app")

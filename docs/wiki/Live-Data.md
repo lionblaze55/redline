@@ -2,7 +2,7 @@
 
 The Live data tab lists every value your car can provide right now, grouped by category (Engine, Fuel, Temperatures, Oxygen sensors, Turbo & diesel, Status, Calculated, Phone sensors, Custom, CAN bus).
 
-Only values your car actually supports are listed. When it connects, each ECU reports a bitmap of the PIDs it supports, and Tinkerdash uses that list. That's why one car shows 20 sensors and another shows 60.
+Only values your car actually supports are listed. When it connects, each ECU reports a bitmap of the PIDs it supports, and Redline uses that list. That's why one car shows 20 sensors and another shows 60.
 
 ## Using the list
 

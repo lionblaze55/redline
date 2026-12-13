@@ -11,8 +11,8 @@ Gradle itself comes with the project (`./gradlew`).
 ## Build
 
 ```
-git clone https://github.com/lionblaze55/tinkerdash
-cd tinkerdash
+git clone https://github.com/lionblaze55/redline
+cd redline
 ./gradlew :app:assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :app:assembleRelease      # minified with R8; debug-signed unless signing env vars are set
 ```

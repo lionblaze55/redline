@@ -1,6 +1,6 @@
 **[Home](Home.md)**
 
-**Using Tinkerdash**
+**Using Redline**
 - [Getting started](Getting-Started.md)
 - [Choosing an adapter](Choosing-an-Adapter.md)
 - [Connecting](Connecting.md)

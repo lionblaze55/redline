@@ -1,27 +1,27 @@
 <!doctype html>
 <!--
-  Tinkerdash website. Published to GitHub Pages by .github/workflows/pages.yml, which runs
+  Redline website. Published to GitHub Pages by .github/workflows/pages.yml, which runs
   tools/build_site.py to:
     - copy screenshots from docs/screenshots/ into img/ (they're not duplicated in site/),
     - replace __VERSION__ with versionName from app/build.gradle.kts,
-    - replace __APK_SIZE__ with the size of tinkerdash.apk in the latest release.
+    - replace __APK_SIZE__ with the size of redline.apk in the latest release.
   Preview locally: python3 tools/build_site.py && open _site/index.html
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tinkerdash: open-source OBD-II for Android</title>
-<meta name="description" content="Tinkerdash is a free, open-source OBD-II app for Android: live gauges, full diagnostics, drive logs, performance timing and a dashboard mode. Works with ELM327, OBDLink, Vgate, vLinker and more.">
+<title>Redline: open-source OBD-II for Android</title>
+<meta name="description" content="Redline is a free, open-source OBD-II app for Android: live gauges, full diagnostics, drive logs, performance timing and a dashboard mode. Works with ELM327, OBDLink, Vgate, vLinker and more.">
 <meta name="theme-color" content="#0B0D10">
 <meta name="color-scheme" content="dark">
-<link rel="canonical" href="https://lionblaze55.github.io/tinkerdash/">
+<link rel="canonical" href="https://lionblaze55.github.io/redline/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Tinkerdash: open-source OBD-II for Android">
+<meta property="og:title" content="Redline: open-source OBD-II for Android">
 <meta property="og:description" content="Free, open-source OBD-II app for Android: live gauges, full diagnostics, drive logs, performance timing and a dashboard mode.">
-<meta property="og:url" content="https://lionblaze55.github.io/tinkerdash/">
-<meta property="og:image" content="https://lionblaze55.github.io/tinkerdash/img/20-drive-mode-landscape-kline.webp">
+<meta property="og:url" content="https://lionblaze55.github.io/redline/">
+<meta property="og:image" content="https://lionblaze55.github.io/redline/img/20-drive-mode-landscape-kline.webp">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -135,16 +135,16 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
 <header class="wrap nav">
   <a href="#top" class="brand">
     <svg width="30" height="30" viewBox="0 0 108 108" aria-hidden="true"><path d="M37.03,73.97 A24,24 0 1,1 70.97,73.97" stroke="#3A4250" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M37.03,73.97 A24,24 0 1,1 74.78,45" stroke="#5AC8FA" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M77.29,51.19 A24,24 0 0,1 70.97,73.97" stroke="#FF453A" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M54,57 L66.04,43.62" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg>
-    Tinkerdash
+    Redline
   </a>
   <nav>
     <a class="section-link" href="#features">Features</a>
     <a class="section-link" href="#diagnostics">Diagnostics</a>
     <a class="section-link" href="#adapters">Adapters</a>
-    <a class="section-link" href="https://github.com/lionblaze55/tinkerdash/wiki">Docs</a>
-    <a href="https://github.com/lionblaze55/tinkerdash">GitHub</a>
+    <a class="section-link" href="https://github.com/lionblaze55/redline/wiki">Docs</a>
+    <a href="https://github.com/lionblaze55/redline">GitHub</a>
     <a class="kofi-link" href="https://ko-fi.com/lionblaze55">Ko-fi</a>
-    <a class="pill" href="https://github.com/lionblaze55/tinkerdash/releases/latest/download/tinkerdash.apk">Download APK</a>
+    <a class="pill" href="https://github.com/lionblaze55/redline/releases/latest/download/redline.apk">Download APK</a>
   </nav>
 </header>
 
@@ -153,10 +153,10 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
   <div>
     <div class="chip" style="margin-bottom: 22px">Free &amp; open source · GPL-3.0 · v__VERSION__</div>
     <h1>Everything your car knows. None of the clutter.</h1>
-    <p class="lead">Tinkerdash is an OBD-II app for Android. Plug in a cheap adapter and get live gauges, trouble codes, drive logs and performance timers, all on screens that are easy to read at a glance. It's compatible with most Bluetooth and Wi-Fi OBD-II adapters, including budget ELM327 clones.</p>
+    <p class="lead">Redline is an OBD-II app for Android. Plug in a cheap adapter and get live gauges, trouble codes, drive logs and performance timers, all on screens that are easy to read at a glance. It's compatible with most Bluetooth and Wi-Fi OBD-II adapters, including budget ELM327 clones.</p>
     <div class="row">
-      <a class="btn primary" href="https://github.com/lionblaze55/tinkerdash/releases/latest/download/tinkerdash.apk">Download the APK</a>
-      <a class="btn secondary" href="https://github.com/lionblaze55/tinkerdash">View the source</a>
+      <a class="btn primary" href="https://github.com/lionblaze55/redline/releases/latest/download/redline.apk">Download the APK</a>
+      <a class="btn secondary" href="https://github.com/lionblaze55/redline">View the source</a>
     </div>
     <div class="stats">
       <div><b>6</b>protocol families, from cars to trucks</div>
@@ -232,13 +232,13 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
 <section id="adapters" class="band">
   <div class="wrap section">
     <h2 style="margin-bottom: 12px">Works with the adapter you already have.</h2>
-    <p class="lead" style="max-width: 760px">Cheap clones are where most OBD apps fall apart. Tinkerdash works around their quirks and only uses the faster tricks when your adapter and car can keep up.</p>
+    <p class="lead" style="max-width: 760px">Cheap clones are where most OBD apps fall apart. Redline works around their quirks and only uses the faster tricks when your adapter and car can keep up.</p>
     <div class="grid wide-cells">
-      <div class="card"><h3>Bluetooth Classic</h3><p>If a clone won't take a normal connection, Tinkerdash tries the two fallbacks that cheap adapters usually need.</p></div>
+      <div class="card"><h3>Bluetooth Classic</h3><p>If a clone won't take a normal connection, Redline tries the two fallbacks that cheap adapters usually need.</p></div>
       <div class="card"><h3>Bluetooth LE</h3><p>Knows how Vgate, vLinker, Veepeak, HM-10 clones and Nordic UART bridges are set up, and figures out anything else on its own.</p></div>
       <div class="card"><h3>Wi-Fi</h3><p>Wi-Fi ELM327 adapters on the usual address, or any address and port you type in.</p></div>
       <div class="card"><h3>Every protocol</h3><p>CAN, ISO 9141-2, KWP2000, J1850 PWM/VPW and J1939. If auto-detect doesn't work, it tries each one in turn.</p></div>
-      <div class="card"><h3>Picks itself back up</h3><p>Starting the engine knocks most adapters offline for a second. Tinkerdash reconnects and keeps logging, even with the screen off.</p></div>
+      <div class="card"><h3>Picks itself back up</h3><p>Starting the engine knocks most adapters offline for a second. Redline reconnects and keeps logging, even with the screen off.</p></div>
       <div class="card"><h3>Shows you what's going on</h3><p>An adapter console and a traffic log you can share, so you can see exactly what your adapter is saying.</p></div>
     </div>
   </div>
@@ -248,14 +248,14 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
   <div>
     <div class="eyebrow">OPEN SOURCE</div>
     <h2 style="margin-bottom: 18px">Read it, fork it, make it yours.</h2>
-    <p class="body">Tinkerdash is written in Kotlin with Jetpack Compose and licensed under GPL-3.0. The OBD core is plain Kotlin, and it's tested against the simulator on every build. The <a href="https://github.com/lionblaze55/tinkerdash/wiki">wiki</a> covers every feature and how the code fits together.</p>
+    <p class="body">Redline is written in Kotlin with Jetpack Compose and licensed under GPL-3.0. The OBD core is plain Kotlin, and it's tested against the simulator on every build. The <a href="https://github.com/lionblaze55/redline/wiki">wiki</a> covers every feature and how the code fits together.</p>
     <p class="body" style="margin-bottom: 24px">No accounts, no ads, no tracking. Your data stays on your phone unless you choose to send it to your own server.</p>
     <div class="row" style="gap: 10px"><span class="chip">Kotlin</span><span class="chip">Jetpack Compose</span><span class="chip">Android 7.0+</span><span class="chip">GPL-3.0</span><span class="chip">No Play Services</span></div>
   </div>
   <div>
 <pre class="code"><span class="c"># build it yourself</span>
-git clone https://github.com/lionblaze55/tinkerdash
-cd tinkerdash
+git clone https://github.com/lionblaze55/redline
+cd redline
 ./gradlew :app:assembleRelease
 
 <span class="c"># parser, protocol and simulator tests</span>
@@ -272,12 +272,12 @@ cd tinkerdash
 <section id="download" class="wrap" style="padding-bottom: 96px">
   <div class="download">
     <div>
-      <h2>Get Tinkerdash</h2>
-      <p class="body">Version __VERSION__ · Android 7.0 or newer · __APK_SIZE__. No adapter yet? The simulator lets you try it anyway. Older versions are on the <a href="https://github.com/lionblaze55/tinkerdash/releases">releases page</a>. Tinkerdash is free. If it helps you out, a coffee on Ko-fi is always appreciated.</p>
+      <h2>Get Redline</h2>
+      <p class="body">Version __VERSION__ · Android 7.0 or newer · __APK_SIZE__. No adapter yet? The simulator lets you try it anyway. Older versions are on the <a href="https://github.com/lionblaze55/redline/releases">releases page</a>. Redline is free. If it helps you out, a coffee on Ko-fi is always appreciated.</p>
     </div>
     <div class="row">
-      <a class="btn primary" href="https://github.com/lionblaze55/tinkerdash/releases/latest/download/tinkerdash.apk">Download APK</a>
-      <a class="btn secondary" href="https://github.com/lionblaze55/tinkerdash">View on GitHub</a>
+      <a class="btn primary" href="https://github.com/lionblaze55/redline/releases/latest/download/redline.apk">Download APK</a>
+      <a class="btn secondary" href="https://github.com/lionblaze55/redline">View on GitHub</a>
       <a class="btn kofi" href="https://ko-fi.com/lionblaze55">Support on Ko-fi</a>
     </div>
   </div>
@@ -286,8 +286,8 @@ cd tinkerdash
 
 <footer>
   <div class="wrap">
-    <div>Tinkerdash · GPL-3.0 · Independent project, not affiliated with any app, adapter or car maker mentioned here.</div>
-    <div><a href="https://github.com/lionblaze55/tinkerdash">GitHub</a> · <a href="https://github.com/lionblaze55/tinkerdash/wiki">Docs</a> · <a href="https://github.com/lionblaze55/tinkerdash/releases">Releases</a> · <a href="https://ko-fi.com/lionblaze55">Ko-fi</a> · Map tiles © OpenStreetMap contributors</div>
+    <div>Redline · GPL-3.0 · Independent project, not affiliated with any app, adapter or car maker mentioned here.</div>
+    <div><a href="https://github.com/lionblaze55/redline">GitHub</a> · <a href="https://github.com/lionblaze55/redline/wiki">Docs</a> · <a href="https://github.com/lionblaze55/redline/releases">Releases</a> · <a href="https://ko-fi.com/lionblaze55">Ko-fi</a> · Map tiles © OpenStreetMap contributors</div>
   </div>
 </footer>
 </body>

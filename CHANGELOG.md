@@ -1,8 +1,15 @@
 # Changelog
 
-All notable changes to Tinkerdash. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [semantic versioning](https://semver.org/).
+All notable changes to Redline. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [semantic versioning](https://semver.org/).
 
 ## Unreleased
+
+## [0.3.0] - 2026-12-13
+
+### Changed
+- Renamed from Tinkerdash back to **Redline**. The app ID is now `dev.redline.obd`, so Android treats it as a new app: install Redline, then uninstall Tinkerdash. Settings, dashboards and logs from Tinkerdash don't carry over.
+- The release download is now `redline.apk`, the Tasker broadcast action is `dev.redline.obd.LIVE_DATA`, and the signing environment variables start with `REDLINE_`.
+- The project moved to github.com/lionblaze55/redline and the website to lionblaze55.github.io/redline. Old GitHub links redirect.
 
 ## [0.2.3] - 2026-12-12
 
@@ -69,7 +76,8 @@ First public release.
 - Auto-start with the car's Bluetooth, home-screen widget, Tasker broadcast and HTTP upload.
 - A built-in simulator for a CAN car, a K-line car and a J1939 truck.
 
-[0.2.3]: https://github.com/lionblaze55/tinkerdash/releases/tag/v0.2.3
-[0.2.2]: https://github.com/lionblaze55/tinkerdash/releases/tag/v0.2.2
-[0.2.1]: https://github.com/lionblaze55/tinkerdash/releases/tag/v0.2.1
-[0.2.0]: https://github.com/lionblaze55/tinkerdash/releases/tag/v0.2.0
+[0.3.0]: https://github.com/lionblaze55/redline/releases/tag/v0.3.0
+[0.2.3]: https://github.com/lionblaze55/redline/releases/tag/v0.2.3
+[0.2.2]: https://github.com/lionblaze55/redline/releases/tag/v0.2.2
+[0.2.1]: https://github.com/lionblaze55/redline/releases/tag/v0.2.1
+[0.2.0]: https://github.com/lionblaze55/redline/releases/tag/v0.2.0

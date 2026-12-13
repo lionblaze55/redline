@@ -6,7 +6,7 @@
 
 ## How accurate are the timers?
 
-Cars report speed 5–20 times a second, depending on the car and adapter. At 100 km/h a car covers almost 3 metres between two samples 100 ms apart, so Tinkerdash interpolates: it works out the moment between two samples when the car actually started moving, crossed a split or hit the target speed. Distances are integrated from speed with the trapezoid rule.
+Cars report speed 5–20 times a second, depending on the car and adapter. At 100 km/h a car covers almost 3 metres between two samples 100 ms apart, so Redline interpolates: it works out the moment between two samples when the car actually started moving, crossed a split or hit the target speed. Distances are integrated from speed with the trapezoid rule.
 
 That makes results repeatable to roughly a tenth of a second, which is good for before/after comparisons. Two things limit absolute accuracy:
 

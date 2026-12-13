@@ -1,6 +1,6 @@
-# Tinkerdash wiki
+# Redline wiki
 
-Tinkerdash is a free, open-source OBD-II app for Android. It connects to an ELM327-compatible adapter over Bluetooth Classic, Bluetooth LE or Wi-Fi, and gives you live gauges, trouble codes, drive logs and performance timers.
+Redline is a free, open-source OBD-II app for Android. It connects to an ELM327-compatible adapter over Bluetooth Classic, Bluetooth LE or Wi-Fi, and gives you live gauges, trouble codes, drive logs and performance timers.
 
 This wiki covers what every screen does and how it works under the hood. If you're new, start with [Getting started](Getting-Started.md).
 
@@ -40,11 +40,11 @@ This wiki covers what every screen does and how it works under the hood. If you'
 | [Protocol notes](Protocol-Notes.md) | ELM327 commands used, adapter quirks, ISO-TP, UDS |
 | [Releasing](Releasing.md) | Versioning, the release workflow and signing keys |
 
-Contribution guidelines are in [CONTRIBUTING.md](https://github.com/lionblaze55/tinkerdash/blob/main/CONTRIBUTING.md).
+Contribution guidelines are in [CONTRIBUTING.md](https://github.com/lionblaze55/redline/blob/main/CONTRIBUTING.md).
 
 ## Links
 
-- [Website](https://lionblaze55.github.io/tinkerdash/)
-- [Download the latest APK](https://github.com/lionblaze55/tinkerdash/releases/latest/download/tinkerdash.apk)
-- [Report a problem](https://github.com/lionblaze55/tinkerdash/issues)
+- [Website](https://lionblaze55.github.io/redline/)
+- [Download the latest APK](https://github.com/lionblaze55/redline/releases/latest/download/redline.apk)
+- [Report a problem](https://github.com/lionblaze55/redline/issues)
 - [Support on Ko-fi](https://ko-fi.com/lionblaze55)

@@ -1,6 +1,6 @@
 # Protocol notes
 
-Notes on the protocols Tinkerdash speaks and the real-world quirks the code works around. Useful when reading `core/elm`, `core/obd` and `core/transport`.
+Notes on the protocols Redline speaks and the real-world quirks the code works around. Useful when reading `core/elm`, `core/obd` and `core/transport`.
 
 ## ELM327 commands used
 
@@ -27,8 +27,8 @@ Notes on the protocols Tinkerdash speaks and the real-world quirks the code work
 ## Framing and timing
 
 - A reply ends with the `>` prompt. Everything before it, minus echo and status lines, is the reply.
-- Any byte sent while the adapter is busy (searching or monitoring) interrupts it; it prints `STOPPED` and a prompt. Tinkerdash uses a bare CR for that, then waits for the prompt before the next command.
-- BLE notifications carry at most MTU − 3 bytes. Tinkerdash requests an MTU of 185 so long replies (VIN, code lists) arrive in fewer pieces, and writes in chunks of the negotiated size.
+- Any byte sent while the adapter is busy (searching or monitoring) interrupts it; it prints `STOPPED` and a prompt. Redline uses a bare CR for that, then waits for the prompt before the next command.
+- BLE notifications carry at most MTU − 3 bytes. Redline requests an MTU of 185 so long replies (VIN, code lists) arrive in fewer pieces, and writes in chunks of the negotiated size.
 - K-line and J1850 cars get longer timeouts; **Slow adapter mode** doubles everything.
 
 ## The response-count shortcut
@@ -37,11 +37,11 @@ Appending a digit to a request (`010C1`) tells the adapter how many replies to e
 
 ## Multi-PID requests
 
-CAN ECUs accept up to six PIDs per Mode 01 request (`010C0D050B0F11`). The reply is one message with PID/data pairs, so splitting it needs each PID's data length (`Pids.LENGTHS`). PIDs with an unknown length are always requested alone. Some ECUs answer fewer PIDs than asked; Tinkerdash then lowers the batch size for the rest of the session.
+CAN ECUs accept up to six PIDs per Mode 01 request (`010C0D050B0F11`). The reply is one message with PID/data pairs, so splitting it needs each PID's data length (`Pids.LENGTHS`). PIDs with an unknown length are always requested alone. Some ECUs answer fewer PIDs than asked; Redline then lowers the batch size for the rest of the session.
 
 ## ISO-TP (multi-frame CAN replies)
 
-Replies longer than 7 bytes are split: a first frame (`10 LL ...` with a 12-bit length), then consecutive frames (`21 ...`, `22 ...`), with the receiver sending a flow-control frame (`30 00 00`) after the first. The ELM327 sends flow control automatically for OBD requests; for the module scan Tinkerdash sets it up explicitly with `ATFCSH`/`ATFCSD`/`ATFCSM1`, because the reply comes from an id the adapter doesn't expect.
+Replies longer than 7 bytes are split: a first frame (`10 LL ...` with a 12-bit length), then consecutive frames (`21 ...`, `22 ...`), with the receiver sending a flow-control frame (`30 00 00`) after the first. The ELM327 sends flow control automatically for OBD requests; for the module scan Redline sets it up explicitly with `ATFCSH`/`ATFCSD`/`ATFCSM1`, because the reply comes from an id the adapter doesn't expect.
 
 With headers off, the adapter prints multi-frame replies as a 3-digit length line followed by `0:`, `1:` ... indexed lines; `ResponseParser.parseNoHeaders` handles that too.
 

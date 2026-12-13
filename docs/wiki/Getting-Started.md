@@ -10,9 +10,9 @@ You don't need an adapter to try the app. The built-in [simulator](Simulator.md)
 
 ## Install
 
-Tinkerdash isn't on the Play Store yet, so you install the APK directly:
+Redline isn't on the Play Store yet, so you install the APK directly:
 
-1. On your phone, download [tinkerdash.apk](https://github.com/lionblaze55/tinkerdash/releases/latest/download/tinkerdash.apk) from the latest GitHub release.
+1. On your phone, download [redline.apk](https://github.com/lionblaze55/redline/releases/latest/download/redline.apk) from the latest GitHub release.
 2. Open the downloaded file. Android will ask you to allow installs from your browser or file manager the first time; allow it for that app.
 3. Tap **Install**.
 
@@ -27,9 +27,9 @@ The port is a 16-pin trapezoid connector, almost always within reach of the driv
 1. Plug the adapter into the port. Most adapters light up when they have power.
 2. Turn the ignition on. The engine doesn't need to be running, but some cars only answer with the engine on.
 3. **Bluetooth Classic adapters** (most of them): pair the adapter in Android's Bluetooth settings first. The PIN is usually `1234` or `0000`. **Bluetooth LE adapters** don't need pairing. **Wi-Fi adapters**: join the adapter's Wi-Fi network first.
-4. Open Tinkerdash and tap **Connect** in the top right. The connect sheet opens.
-5. Allow the permissions Tinkerdash asks for: Bluetooth (on Android 12 and later it's called *Nearby devices*) to find your adapter; notifications (Android 13 and later) for the *Connected* notification that keeps the link alive in the background; and location, for the route map in your drive logs. Only Bluetooth is required; you can turn GPS logging off in Settings.
-6. Pick your adapter. Tinkerdash resets it, finds your car's protocol, and reads which sensors the car supports. On older K-line cars this takes up to 20 seconds; on modern cars, a few seconds.
+4. Open Redline and tap **Connect** in the top right. The connect sheet opens.
+5. Allow the permissions Redline asks for: Bluetooth (on Android 12 and later it's called *Nearby devices*) to find your adapter; notifications (Android 13 and later) for the *Connected* notification that keeps the link alive in the background; and location, for the route map in your drive logs. Only Bluetooth is required; you can turn GPS logging off in Settings.
+6. Pick your adapter. Redline resets it, finds your car's protocol, and reads which sensors the car supports. On older K-line cars this takes up to 20 seconds; on modern cars, a few seconds.
 
 When the status dot turns green, you're connected. The [Dashboard](Dashboards.md) starts showing values, and the drive is recorded under **Logs**.
 

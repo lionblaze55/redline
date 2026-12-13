@@ -1,10 +1,10 @@
-# Contributing to Tinkerdash
+# Contributing to Redline
 
 Thanks for helping. Bug reports, adapter and car reports, documentation fixes and code are all welcome.
 
 ## Reporting problems
 
-Use the [issue forms](https://github.com/lionblaze55/tinkerdash/issues/new/choose). For anything connection-related, attach the adapter log: More › Adapter console, turn on **Log all adapter traffic**, reproduce the problem, then **Share log**. The log shows exactly what the adapter and car said, which is usually enough to find the cause.
+Use the [issue forms](https://github.com/lionblaze55/redline/issues/new/choose). For anything connection-related, attach the adapter log: More › Adapter console, turn on **Log all adapter traffic**, reproduce the problem, then **Share log**. The log shows exactly what the adapter and car said, which is usually enough to find the cause.
 
 Reports of adapters and cars that *work* are useful too; use the "Adapter or car report" form.
 

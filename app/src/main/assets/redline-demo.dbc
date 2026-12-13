@@ -1,0 +1,22 @@
+VERSION ""
+
+NS_ :
+
+BS_:
+
+BU_: SIM
+
+BO_ 180 WHEEL_SPEEDS: 8 SIM
+ SG_ WHEEL_SPEED_FL : 0|16@1+ (0.01,0) [0|250] "km/h" Vector__XXX
+ SG_ WHEEL_SPEED_FR : 16|16@1+ (0.01,0) [0|250] "km/h" Vector__XXX
+ SG_ WHEEL_SPEED_RL : 32|16@1+ (0.01,0) [0|250] "km/h" Vector__XXX
+ SG_ WHEEL_SPEED_RR : 48|16@1+ (0.01,0) [0|250] "km/h" Vector__XXX
+
+BO_ 37 STEERING: 8 SIM
+ SG_ STEER_ANGLE : 7|16@0- (0.1,0) [-500|500] "deg" Vector__XXX
+
+BO_ 951 GEAR_BRAKE: 4 SIM
+ SG_ GEAR : 0|4@1+ (1,0) [0|8] "" Vector__XXX
+ SG_ BRAKE_PRESSED : 8|1@1+ (1,0) [0|1] "" Vector__XXX
+
+CM_ "Demo bus for the Redline simulator. Real DBC files: github.com/commaai/opendbc (MIT).";

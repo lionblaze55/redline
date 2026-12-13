@@ -12,9 +12,9 @@ The **Release** workflow sees that `app/build.gradle.kts` changed, reads `versio
 
 1. runs the unit tests,
 2. builds the release APK (minified with R8),
-3. creates the tag `v<versionName>` and a GitHub release named *Tinkerdash v<versionName>*, marked as latest, with `tinkerdash.apk` attached.
+3. creates the tag `v<versionName>` and a GitHub release named *Redline v<versionName>*, marked as latest, with `redline.apk` attached.
 
-The website and README download buttons point to `releases/latest/download/tinkerdash.apk`, so they pick up the new version automatically, and the version number on the website is filled in from `app/build.gradle.kts` when the site is published.
+The website and README download buttons point to `releases/latest/download/redline.apk`, so they pick up the new version automatically, and the version number on the website is filled in from `app/build.gradle.kts` when the site is published.
 
 You can also run the workflow by hand from the Actions tab. Pushing a `v*` tag also triggers it.
 
@@ -33,24 +33,24 @@ Without signing secrets, the workflow signs with the build machine's debug key. 
 
 1. Create a keystore once, on your own computer, and keep it safe. If you lose it, existing users must uninstall to update.
    ```
-   keytool -genkeypair -v -keystore tinkerdash-release.jks -alias tinkerdash \
+   keytool -genkeypair -v -keystore redline-release.jks -alias redline \
      -keyalg RSA -keysize 4096 -validity 10000
    ```
-2. Encode it: `base64 -w0 tinkerdash-release.jks > keystore.txt` (on macOS: `base64 -i tinkerdash-release.jks -o keystore.txt`).
+2. Encode it: `base64 -w0 redline-release.jks > keystore.txt` (on macOS: `base64 -i redline-release.jks -o keystore.txt`).
 3. In the GitHub repository, go to **Settings › Secrets and variables › Actions** and add:
 
    | Secret | Value |
    |---|---|
    | `SIGNING_KEYSTORE_BASE64` | the contents of `keystore.txt` |
    | `SIGNING_STORE_PASSWORD` | the keystore password |
-   | `SIGNING_KEY_ALIAS` | `tinkerdash` (or the alias you chose) |
+   | `SIGNING_KEY_ALIAS` | `redline` (or the alias you chose) |
    | `SIGNING_KEY_PASSWORD` | the key password |
 
 4. Delete `keystore.txt`. Never commit the keystore.
 
 From the next release on, APKs are signed with your key. Anyone with a debug-signed version installs the first release-signed version by uninstalling first (their logs and settings are lost); after that, updates install normally.
 
-Locally, the same environment variables (`TINKERDASH_KEYSTORE`, `TINKERDASH_STORE_PASSWORD`, `TINKERDASH_KEY_ALIAS`, `TINKERDASH_KEY_PASSWORD`) sign a local `assembleRelease`.
+Locally, the same environment variables (`REDLINE_KEYSTORE`, `REDLINE_STORE_PASSWORD`, `REDLINE_KEY_ALIAS`, `REDLINE_KEY_PASSWORD`) sign a local `assembleRelease`.
 
 ## If a release fails
 

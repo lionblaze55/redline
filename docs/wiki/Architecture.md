@@ -1,6 +1,6 @@
 # Architecture
 
-Tinkerdash is a single-module Android app written in Kotlin with Jetpack Compose. There's no dependency-injection framework, no database and no network backend; the code is meant to be read top to bottom.
+Redline is a single-module Android app written in Kotlin with Jetpack Compose. There's no dependency-injection framework, no database and no network backend; the code is meant to be read top to bottom.
 
 ## Layers
 
@@ -8,7 +8,7 @@ Tinkerdash is a single-module Android app written in Kotlin with Jetpack Compose
 ┌──────────────────────────────────────────────────────────────┐
 │ ui/            Compose screens, gauges, theme                │
 ├──────────────────────────────────────────────────────────────┤
-│ TinkerdashApp  builds and wires everything (composition root)│
+│ RedlineApp  builds and wires everything (composition root)│
 │ Store          settings, dashboards, PIDs, profiles, alerts  │
 │ ObdService     foreground service that keeps the link alive  │
 │ Platform.kt    GPS/accelerometer, alert sounds, auto-start,  │
@@ -55,7 +55,7 @@ Values are stored and processed in canonical metric units: km/h, °C, kPa, L, g/
 
 ## Threads and coroutines
 
-- `TinkerdashApp.scope` (a `SupervisorJob` on `Dispatchers.Default`) runs the connection loop, integrations and alert collection.
+- `RedlineApp.scope` (a `SupervisorJob` on `Dispatchers.Default`) runs the connection loop, integrations and alert collection.
 - Transports read on a dedicated thread (Classic and Wi-Fi) or GATT callbacks (BLE) and push into an unlimited `Channel`.
 - UI state comes from `StateFlow`s collected in Compose. Alerts are a `SharedFlow` so each event is delivered once.
 - `ObdService` holds no logic; it's a foreground service so Android doesn't kill the process while connected.

@@ -5,25 +5,25 @@ plugins {
 }
 
 android {
-    namespace = "dev.tinkerdash.obd"
+    namespace = "dev.redline.obd"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "dev.tinkerdash.obd"
+        applicationId = "dev.redline.obd"
         minSdk = 24
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.2.3"
+        versionCode = 6
+        versionName = "0.3.0"
     }
 
     signingConfigs {
         // CI provides a permanent key through environment variables (see .github/workflows/release.yml).
-        System.getenv("TINKERDASH_KEYSTORE")?.let { ks ->
+        System.getenv("REDLINE_KEYSTORE")?.let { ks ->
             create("release") {
                 storeFile = file(ks)
-                storePassword = System.getenv("TINKERDASH_STORE_PASSWORD")
-                keyAlias = System.getenv("TINKERDASH_KEY_ALIAS")
-                keyPassword = System.getenv("TINKERDASH_KEY_PASSWORD")
+                storePassword = System.getenv("REDLINE_STORE_PASSWORD")
+                keyAlias = System.getenv("REDLINE_KEY_ALIAS")
+                keyPassword = System.getenv("REDLINE_KEY_PASSWORD")
             }
         }
     }

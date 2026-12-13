@@ -2,11 +2,11 @@
 
 Heavy-duty diesel trucks, buses and a lot of equipment use SAE J1939 instead of OBD-II. It runs on 29-bit CAN at 250 kbaud, usually through a round 9-pin Deutsch connector (you'll need a 9-pin to OBD-II adapter cable) or, on newer trucks, an OBD-style connector.
 
-J1939 works differently: there's nothing to request. The engine and other ECUs broadcast their data continuously as *parameter groups* (PGNs), and Tinkerdash listens.
+J1939 works differently: there's nothing to request. The engine and other ECUs broadcast their data continuously as *parameter groups* (PGNs), and Redline listens.
 
 ## Connecting
 
-Tinkerdash finds J1939 automatically: if no OBD-II protocol answers, it listens for J1939 traffic and switches over if it hears at least a few valid frames. To skip the OBD-II search, set **Protocol** to *SAE J1939* in More › Settings › Connection.
+Redline finds J1939 automatically: if no OBD-II protocol answers, it listens for J1939 traffic and switches over if it hears at least a few valid frames. To skip the OBD-II search, set **Protocol** to *SAE J1939* in More › Settings › Connection.
 
 The status then shows *Heavy-duty J1939 vehicle*.
 
@@ -32,7 +32,7 @@ Calculated values that depend on these (fuel economy, trip fuel, range) work too
 
 ## Fault codes
 
-The Diagnose tab shows **Active faults (J1939 DM1)**. Each fault has an SPN (*suspect parameter number*, what's affected) and an FMI (*failure mode identifier*, what kind of fault), for example *SPN 110 FMI 0*: Engine coolant temperature, above normal (most severe). Tinkerdash describes common SPNs (engine, fuel, injectors, DPF, SCR and DEF) and the standard FMIs; other SPNs are shown by number. When several faults are active, the truck sends them as a multi-packet (BAM) transfer, which is reassembled automatically.
+The Diagnose tab shows **Active faults (J1939 DM1)**. Each fault has an SPN (*suspect parameter number*, what's affected) and an FMI (*failure mode identifier*, what kind of fault), for example *SPN 110 FMI 0*: Engine coolant temperature, above normal (most severe). Redline describes common SPNs (engine, fuel, injectors, DPF, SCR and DEF) and the standard FMIs; other SPNs are shown by number. When several faults are active, the truck sends them as a multi-packet (BAM) transfer, which is reassembled automatically.
 
 ## What doesn't work on J1939
 

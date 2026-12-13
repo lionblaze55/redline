@@ -31,4 +31,4 @@ Weight and drag area only matter for the road dyno.
 - **Tank size**: in the owner's manual.
 - **Weight**: the kerb weight from the manual or registration, plus about 75 kg for the driver and 30–50 kg for fuel.
 - **Drag area**: search for your model's drag coefficient (Cd) and frontal area, and multiply them. If you can't find them, 0.6–0.7 suits most sedans and hatchbacks, 0.75–0.9 small SUVs, and 0.9–1.2 large SUVs, vans and pickups.
-- **VE**: 80–85 % suits most naturally aspirated engines. To fine-tune it, compare the trip fuel used with a brim-to-brim fill-up: if Tinkerdash says 9 L and the pump took 10 L, raise VE by about 10%.
+- **VE**: 80–85 % suits most naturally aspirated engines. To fine-tune it, compare the trip fuel used with a brim-to-brim fill-up: if Redline says 9 L and the pump took 10 L, raise VE by about 10%.

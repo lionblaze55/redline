@@ -4,7 +4,7 @@
 
 **The adapter isn't in the list.**
 - Bluetooth Classic adapters must be paired in Android's Bluetooth settings first. The PIN is usually `1234` or `0000`; some use `6789` or `1111`.
-- BLE adapters aren't paired; they appear under **Bluetooth LE** after a few seconds of scanning. If nothing shows, check Tinkerdash has the *Nearby devices* permission (Android 12+) or location permission (older Android).
+- BLE adapters aren't paired; they appear under **Bluetooth LE** after a few seconds of scanning. If nothing shows, check Redline has the *Nearby devices* permission (Android 12+) or location permission (older Android).
 - Most adapters only advertise while they have power, so plug it into the car first.
 
 **"Couldn't open a Bluetooth connection".**
@@ -27,7 +27,7 @@
 
 ## Data problems
 
-**Some sensors are missing.** Tinkerdash only lists what the car says it supports. If a sensor you expect is missing, the car doesn't report it as a standard PID; it may be available as a [custom PID](Custom-PIDs.md).
+**Some sensors are missing.** Redline only lists what the car says it supports. If a sensor you expect is missing, the car doesn't report it as a standard PID; it may be available as a [custom PID](Custom-PIDs.md).
 
 **Values are stuck or update slowly.**
 - Put the values you need on a dashboard page. The Live data list polls everything and is slower.
@@ -42,9 +42,9 @@
 
 ## Connection drops
 
-- Starting the engine reboots most adapters. With **Reconnect automatically** on, Tinkerdash reconnects by itself.
+- Starting the engine reboots most adapters. With **Reconnect automatically** on, Redline reconnects by itself.
 - If it drops while driving, check the adapter is firmly plugged in, and try **Slow adapter mode**.
-- If it drops when the screen turns off, check the *Connected to ...* notification is showing. If it isn't, allow notifications for Tinkerdash, and set its battery usage to **Unrestricted** (Android Settings › Apps › Tinkerdash › Battery).
+- If it drops when the screen turns off, check the *Connected to ...* notification is showing. If it isn't, allow notifications for Redline, and set its battery usage to **Unrestricted** (Android Settings › Apps › Redline › Battery).
 
 ## The adapter console
 
@@ -66,7 +66,7 @@ Turn on **Log all adapter traffic** to record every command and reply, then repr
 
 ## Reporting a problem
 
-[Open an issue](https://github.com/lionblaze55/tinkerdash/issues/new/choose) with:
+[Open an issue](https://github.com/lionblaze55/redline/issues/new/choose) with:
 
 1. Your phone and Android version.
 2. The adapter (brand and model, and Classic, BLE or Wi-Fi).

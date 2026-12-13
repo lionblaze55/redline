@@ -22,7 +22,7 @@ The status shows each step as it goes:
 2. **Resetting adapter**: `ATZ`, then echo, line feeds and spaces off, headers on, adaptive timing set, then any [extra init commands](Settings-Reference.md#connection) you've added. Battery voltage is read here, so it shows even if the car doesn't answer.
 3. **Connecting to the car**: the adapter looks for the car's protocol. On K-line cars this includes the slow 5-baud wake-up, which takes a few seconds.
 4. **Trying ...**: if automatic detection fails, each protocol is tried in turn: CAN 11/500, CAN 29/500, ISO 9141-2, KWP fast, KWP slow, J1850 VPW, J1850 PWM, CAN 11/250, CAN 29/250.
-5. **Listening for J1939**: if nothing answered, Tinkerdash listens for heavy-duty truck traffic.
+5. **Listening for J1939**: if nothing answered, Redline listens for heavy-duty truck traffic.
 6. **Reading supported sensors**: the car reports which PIDs it supports.
 
 On CAN cars, a few speed-ups are then tested with real requests: talking to the engine ECU directly, asking for several PIDs per request, and the response-count shortcut. Each is only switched on if the car's answer decodes correctly, so a clone that accepts a command but returns garbage doesn't break anything.
@@ -32,13 +32,13 @@ Typical connection times are 2–5 seconds on CAN cars and 10–20 seconds on K-
 ## While connected
 
 - The status pill is green and shows the adapter name and battery voltage.
-- A **Connected to ...** notification appears. It keeps the connection and logging going with the screen off or when you switch to another app. Tap it to come back to Tinkerdash.
+- A **Connected to ...** notification appears. It keeps the connection and logging going with the screen off or when you switch to another app. Tap it to come back to Redline.
 - If **Keep screen on while connected** is on (it is by default), the screen stays awake.
 - Only the values on screen are requested from the car, so a dashboard page with six gauges updates much faster than the Live data list with fifty.
 
 ## Losing the connection
 
-Starting the engine briefly drops the voltage, which reboots most adapters. If a connection that was working drops and **Reconnect automatically** is on, Tinkerdash tries again up to six times, waiting a little longer each time (1.5 s, 3 s, 4.5 s...). The status shows *Connection lost · retrying*. Trip figures survive a reconnect.
+Starting the engine briefly drops the voltage, which reboots most adapters. If a connection that was working drops and **Reconnect automatically** is on, Redline tries again up to six times, waiting a little longer each time (1.5 s, 3 s, 4.5 s...). The status shows *Connection lost · retrying*. Trip figures survive a reconnect.
 
 A connection that never worked isn't retried, because that usually means the wrong adapter or the ignition is off.
 

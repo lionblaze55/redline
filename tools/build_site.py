@@ -4,7 +4,7 @@
 - copies site/ (the page, favicon, .nojekyll),
 - copies the screenshots from docs/screenshots/ into _site/img/, so they live in one place,
 - fills in __VERSION__ from versionName in app/build.gradle.kts,
-- fills in __APK_SIZE__ from the size of tinkerdash.apk in the latest GitHub release
+- fills in __APK_SIZE__ from the size of redline.apk in the latest GitHub release
   (left out if the release can't be reached, e.g. offline).
 
     python3 tools/build_site.py           # then open _site/index.html
@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "_site"
-REPO = os.environ.get("GITHUB_REPOSITORY", "lionblaze55/tinkerdash")
+REPO = os.environ.get("GITHUB_REPOSITORY", "lionblaze55/redline")
 
 
 def version() -> str:
@@ -41,7 +41,7 @@ def apk_size() -> str | None:
         print(f"APK size unavailable ({e}); leaving it out")
         return None
     for a in assets:
-        if a.get("name") == "tinkerdash.apk":
+        if a.get("name") == "redline.apk":
             return f"about {a['size'] / 1_000_000:.1f} MB"
     return None
 

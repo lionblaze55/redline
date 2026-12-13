@@ -1,6 +1,6 @@
 # Choosing an adapter
 
-Tinkerdash works with adapters that speak the ELM327 command set. That covers nearly every consumer OBD adapter: genuine ELM327 chips, OBDLink and other STN-based adapters, and the many clones built on PIC18 microcontrollers.
+Redline works with adapters that speak the ELM327 command set. That covers nearly every consumer OBD adapter: genuine ELM327 chips, OBDLink and other STN-based adapters, and the many clones built on PIC18 microcontrollers.
 
 ## Connection types
 
@@ -20,11 +20,11 @@ Tinkerdash works with adapters that speak the ELM327 command set. That covers ne
 - Generic "ELM327 v1.5" and "v2.1" clones, blue or clear plastic. They usually work for live data and codes; some are slow or drop data on a busy CAN bus.
 - DIY ESP32 or nRF52 bridges using the Nordic UART service.
 
-If yours isn't listed, try it anyway. Tinkerdash recognises the common BLE layouts by their service IDs and otherwise looks for any service with a matching pair of characteristics, so most unknown BLE adapters work too.
+If yours isn't listed, try it anyway. Redline recognises the common BLE layouts by their service IDs and otherwise looks for any service with a matching pair of characteristics, so most unknown BLE adapters work too.
 
 ## About clones
 
-Most cheap adapters are clones of the ELM327. They report a version (usually v1.5 or v2.1) that the real ELM327 never had, and they vary a lot in quality. Tinkerdash spots them and adjusts:
+Most cheap adapters are clones of the ELM327. They report a version (usually v1.5 or v2.1) that the real ELM327 never had, and they vary a lot in quality. Redline spots them and adjusts:
 
 - If a clone refuses the normal Bluetooth connection, it tries an insecure connection, then a direct RFCOMM channel.
 - It tests multi-PID requests and the response-count shortcut with real requests at connect time, and only uses them if the answers decode correctly.

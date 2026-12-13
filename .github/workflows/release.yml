@@ -51,18 +51,18 @@ jobs:
         if: steps.version.outputs.exists == 'false' && env.KEYSTORE_B64 != ''
         run: |
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-          echo "TINKERDASH_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          echo "REDLINE_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
       - name: Test and build
         if: steps.version.outputs.exists == 'false'
         env:
-          TINKERDASH_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          TINKERDASH_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          TINKERDASH_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          REDLINE_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          REDLINE_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          REDLINE_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew :app:testDebugUnitTest :app:assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk tinkerdash.apk
+          cp app/build/outputs/apk/release/app-release.apk redline.apk
 
       - name: Release notes from CHANGELOG.md
         if: steps.version.outputs.exists == 'false'
@@ -70,7 +70,7 @@ jobs:
           v="${{ steps.version.outputs.tag }}"; v="${v#v}"
           # The "## [x.y.z]" section of the changelog, without its heading; empty if there isn't one.
           awk -v ver="$v" '$0 ~ "^## \\[" ver "\\]" {on=1; next} on && /^## / {exit} on' CHANGELOG.md > notes.md || true
-          printf '\n**Download:** `tinkerdash.apk` below. Android 7.0 or newer. No adapter yet? Open the app and connect to the built-in simulator.\n\nEnjoying Tinkerdash? [Support it on Ko-fi](https://ko-fi.com/lionblaze55)\n' >> notes.md
+          printf '\n**Download:** `redline.apk` below. Android 7.0 or newer. No adapter yet? Open the app and connect to the built-in simulator.\n\nEnjoying Redline? [Support it on Ko-fi](https://ko-fi.com/lionblaze55)\n' >> notes.md
           cat notes.md
 
       - name: Publish release
@@ -78,8 +78,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
-          name: Tinkerdash ${{ steps.version.outputs.tag }}
+          name: Redline ${{ steps.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          files: tinkerdash.apk
+          files: redline.apk
           make_latest: true
           body_path: notes.md

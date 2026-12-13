@@ -11,7 +11,7 @@
         android:id="@+id/w_status"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Tinkerdash · not connected"
+        android:text="Redline · not connected"
         android:textColor="#8A93A3"
         android:textSize="11sp" />
 
