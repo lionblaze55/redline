@@ -159,6 +159,34 @@ class ScreenshotTest {
         if (id != null) { screen = Screen.Session(id); pump(2_500); shot("16-session") }
     }
 
+    /** The drive viewer's terrain and fuel section, on a synthetic 25-minute hilly drive with a barometer. */
+    @Test fun terrainSection() {
+        Assume.assumeTrue(screens())
+        val app = ApplicationProvider.getApplicationContext<RedlineApp>()
+        val secs = 1500
+        val t = LongArray(secs) { it * 1000L }
+        val speed = FloatArray(secs) { i -> (55 + 25 * kotlin.math.sin(i / 140.0) + 10 * kotlin.math.sin(i / 23.0)).toFloat().coerceAtLeast(0f) }
+        val alt = FloatArray(secs) { i -> (310 + 70 * kotlin.math.sin(i / 260.0) + 25 * kotlin.math.sin(i / 75.0)).toFloat() }
+        val rpm = FloatArray(secs) { i -> 900 + speed[i] * 30 }
+        val km = speed.sum() / 3600.0
+        val summary = dev.redline.obd.core.data.SessionSummary("terrain", System.currentTimeMillis(), secs.toLong(), km, km * 0.078, speed.max().toDouble(),
+            "", "Demo", "ISO 9141-2", listOf("01.0D", "01.0C", "baro.alt"), 0)
+        val data = dev.redline.obd.core.data.SessionData(summary, mapOf("01.0D" to (t to speed), "01.0C" to (t to rpm), "baro.alt" to (t to alt)))
+        val fmt = dev.redline.obd.core.data.UnitFormatter(app.store.settings.value)
+        rule.setContent {
+            RedlineTheme(ThemeMode.DARK) {
+                androidx.compose.foundation.layout.Column(
+                    androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF0B0D10)).statusBarsPadding()
+                        .padding(horizontal = 16.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())
+                ) {
+                    dev.redline.obd.ui.screens.DriveTerrainSection(app, data, fmt)
+                }
+            }
+        }
+        pump(1_500)
+        shot("17-terrain")
+    }
+
     @Test fun performanceTabs() {
         Assume.assumeTrue(screens())
         rule.mainClock.autoAdvance = false

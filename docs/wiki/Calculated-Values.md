@@ -59,6 +59,8 @@ Consumption is this trip's average once you've driven 2 km; before that, a conse
 | `trip.time` | Time connected |
 | `trip.economy` | Trip fuel ÷ trip distance, once you've gone 0.1 km |
 | `trip.avgspeed` | Trip distance ÷ trip time |
+| `trip.climb` | Total ascent, from the barometer or GPS altitude |
+| `trip.descent` | Total descent |
 
 The trip keeps counting across disconnects and reconnects. To start it again, tap the reset button (the circular arrow) at the top of any dashboard page that shows a trip figure; the default **Trip** page has one. It also starts from zero when the app itself starts (for example after you swipe it away or restart the phone). Distance is integrated from the car's speed sensor, so it's off by however much your speedometer is.
 
@@ -70,11 +72,13 @@ These come from the phone, not the car, so they work with any vehicle.
 |---|---|
 | `gps.speed` | Speed from GPS |
 | `gps.alt` | Altitude from GPS |
+| `baro.alt` | Altitude from the phone's barometer, anchored to GPS when there's a fix. Far steadier than GPS altitude. |
+| `calc.grade` | Road grade in %, positive uphill, over the last 80–400 m. Uses the barometer if the phone has one, otherwise GPS. |
 | `calc.speederror` | (OBD speed − GPS speed) ÷ GPS speed, above 15 km/h. Most cars read 2–5% high, as regulations allow over-reading but not under-reading. |
 | `accel.long` | Longitudinal acceleration in g (positive when speeding up) |
 | `accel.lat` | Lateral acceleration in g |
 
-GPS needs the location permission and **Log GPS with every drive** turned on. The G-meter values need the phone firmly mounted; see [Performance](Performance.md#g-meter).
+GPS needs the location permission and **Log GPS with every drive** turned on. The barometer needs no permission. Grade and climb are explained in [Terrain and fuel use](Terrain-and-Fuel.md). The G-meter values need the phone firmly mounted; see [Performance](Performance.md#g-meter).
 
 ## Adapter
 

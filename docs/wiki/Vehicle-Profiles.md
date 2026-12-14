@@ -11,9 +11,10 @@ A profile holds the figures about your car that the ECU doesn't report but some 
 | **Engine (L)** | 2.0 | Estimating airflow on cars without a MAF sensor, and through it fuel flow, economy, range and power |
 | **VE %** (volumetric efficiency) | 85 | The same airflow estimate. Only used when the car has no MAF sensor |
 | **Tank (L)** | 60 | [Range](Calculated-Values.md#range) on the remaining fuel |
-| **Weight (kg)** | 1500 | The [road dyno](Performance.md#road-dyno). Include the driver and fuel |
-| **Drag area Cd·A (m²)** | 0.65 | The road dyno's air resistance |
-| Rolling resistance | 0.015 | The road dyno's tyre losses. Not editable in the app yet; 0.015 suits car tyres on tarmac |
+| **Weight (kg)** | 1500 | The [road dyno](Performance.md#road-dyno) and [expected fuel use](Terrain-and-Fuel.md). Include the driver and fuel |
+| **Drag Cd·A (m²)** | 0.65 | Air resistance, for the road dyno and expected fuel use |
+| **Rolling resist.** | 0.015 | Tyre losses, for the road dyno and expected fuel use. 0.012–0.015 suits car tyres on tarmac |
+| Fuel model calibration | ×1.00 | Set by **Use as baseline** in the drive viewer. Shown in the editor once set, with a **Reset** button. See [Calibrating to your car](Terrain-and-Fuel.md#calibrating-to-your-car) |
 
 Figures are always entered in litres, kilograms and square metres, whatever your display units.
 
@@ -23,7 +24,7 @@ If your car has a MAF sensor (look for *Mass air flow* in Live data), you only n
 
 If your car has no MAF sensor (many turbo cars, and most cars from some makers), set **Engine** correctly. Fuel flow, economy and power are directly proportional to it.
 
-Weight and drag area only matter for the road dyno.
+Weight, drag area and rolling resistance only matter for the road dyno and expected fuel use.
 
 ## Finding the numbers
 

@@ -4,6 +4,17 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## [0.4.0] - 2026-12-13
+
+### Added
+- **Terrain and fuel** in the drive viewer: an elevation profile, total climb and descent, the steepest grades, and how much fuel the drive should have taken next to what the car burned. A physics model works out the expected figure from the profile's weight, drag and fuel type, and it can be calibrated to your car by marking an ordinary drive as the baseline. Also shows where the energy went: speeding up, air resistance, tyres, climbing and idling.
+- Live **road grade** (`calc.grade`) and **trip climb/descent** (`trip.climb`, `trip.descent`) for gauges.
+- Uses the phone's **barometer** for altitude where it has one (`baro.alt`). It's far steadier than GPS and needs no permission.
+- Rolling resistance is now editable in the vehicle profile.
+
+### Changed
+- The road dyno corrects for slope using the live road grade, so pulls no longer need a flat road. The result says which slope it corrected for.
+
 ## [0.3.0] - 2026-12-13
 
 ### Changed

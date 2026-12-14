@@ -224,6 +224,8 @@ object Calculated {
     val TRIP_DISTANCE = Metric("trip.distance", "Trip distance", "Trip", Quantity.DISTANCE, 0.0, 500.0, 1, setOf(0x0D), category = "Trip")
     val TRIP_FUEL = Metric("trip.fuel", "Trip fuel used", "Trip fuel", Quantity.VOLUME, 0.0, 60.0, 2, category = "Trip")
     val TRIP_ECONOMY = Metric("trip.economy", "Trip average economy", "Trip avg", Quantity.ECONOMY, 0.0, 30.0, 1, setOf(0x0D), category = "Trip")
+    val TRIP_CLIMB = Metric("trip.climb", "Trip climb (total ascent)", "Climb", Quantity.ALTITUDE, 0.0, 2000.0, 0, setOf(0x0D), category = "Trip")
+    val TRIP_DESCENT = Metric("trip.descent", "Trip descent (total)", "Descent", Quantity.ALTITUDE, 0.0, 2000.0, 0, setOf(0x0D), category = "Trip")
     val TRIP_TIME = Metric("trip.time", "Trip time", "Trip time", Quantity.TIME, 0.0, 7200.0, 0, category = "Trip")
     val TRIP_AVG_SPEED = Metric("trip.avgspeed", "Trip average speed", "Avg speed", Quantity.SPEED, 0.0, 200.0, 0, setOf(0x0D), category = "Trip")
 
@@ -232,16 +234,20 @@ object Calculated {
     val TORQUE_EST = Metric("calc.torque", "Engine torque (from % and reference)", "Torque", Quantity.TORQUE, 0.0, 600.0, 0, setOf(0x62, 0x63), category = "Calculated")
     val GPS_SPEED = Metric("gps.speed", "GPS speed", "GPS speed", Quantity.SPEED, 0.0, 240.0, 0, category = "Phone sensors")
     val GPS_ALT = Metric("gps.alt", "Altitude (GPS)", "Altitude", Quantity.ALTITUDE, 0.0, 3000.0, 0, category = "Phone sensors")
+    /** Altitude from the phone's barometer, anchored to GPS altitude so it reads height above sea level. */
+    val BARO_ALT = Metric("baro.alt", "Altitude (barometer)", "Baro alt", Quantity.ALTITUDE, 0.0, 3000.0, 0, category = "Phone sensors")
+    /** Road grade over the last 80–400 m: + uphill, − downhill. Uses the barometer if the phone has one, else GPS. */
+    val GRADE = Metric("calc.grade", "Road grade", "Grade", Quantity.PERCENT, -15.0, 15.0, 1, setOf(0x0D), category = "Phone sensors")
     val SPEED_ERROR = Metric("calc.speederror", "Speedometer error (OBD vs GPS)", "Speedo err", Quantity.PERCENT, -15.0, 15.0, 1, setOf(0x0D), category = "Phone sensors")
     val G_LONG = Metric("accel.long", "Acceleration (longitudinal)", "Accel G", Quantity.ACCEL, -1.2, 1.2, 2, category = "Phone sensors")
     val G_LAT = Metric("accel.lat", "Cornering (lateral)", "Lateral G", Quantity.ACCEL, -1.2, 1.2, 2, category = "Phone sensors")
     val OIL_PRESSURE = Metric("j1939.oilpress", "Engine oil pressure (J1939)", "Oil press", Quantity.PRESSURE, 0.0, 700.0, 0, category = "Heavy duty (J1939)")
 
     val ALL = listOf(BOOST, FUEL_RATE, ECONOMY, AFR, POWER, MAF_EST, RANGE, TORQUE_EST, VOLTAGE, TRIP_DISTANCE, TRIP_FUEL, TRIP_ECONOMY, TRIP_TIME, TRIP_AVG_SPEED,
-        GPS_SPEED, GPS_ALT, SPEED_ERROR, G_LONG, G_LAT, OIL_PRESSURE)
+        TRIP_CLIMB, TRIP_DESCENT, GPS_SPEED, GPS_ALT, BARO_ALT, GRADE, SPEED_ERROR, G_LONG, G_LAT, OIL_PRESSURE)
 
     /** Values that come from the phone rather than the car. */
-    val PHONE = setOf(GPS_SPEED.key, GPS_ALT.key, G_LONG.key, G_LAT.key)
+    val PHONE = setOf(GPS_SPEED.key, GPS_ALT.key, BARO_ALT.key, G_LONG.key, G_LAT.key)
 
     /** Calculated values that need a fuel-rate source get it chosen at runtime (PID 5E, else MAF). */
     val NEEDS_FUEL = setOf(FUEL_RATE.key, ECONOMY.key, TRIP_FUEL.key, TRIP_ECONOMY.key)

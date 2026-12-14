@@ -246,6 +246,7 @@ class Store(private val context: Context) {
             put("id", p.id); put("name", p.name); put("fuel", p.fuelType.name); put("disp", p.displacementL)
             put("ve", p.volumetricEfficiency); put("tank", p.tankL); put("weight", p.weightKg); put("cda", p.cdA)
             put("crr", p.rollingResistance); put("vin", p.vin)
+            put("fuelFactor", p.fuelModelFactor); put("fuelBaseline", p.fuelBaseline)
         })
         prefs.edit().putString("profiles", arr.toString()).apply()
     }
@@ -267,6 +268,7 @@ class Store(private val context: Context) {
                         displacementL = o.optDouble("disp", 2.0), volumetricEfficiency = o.optDouble("ve", 0.85),
                         tankL = o.optDouble("tank", 60.0), weightKg = o.optDouble("weight", 1500.0),
                         cdA = o.optDouble("cda", 0.65), rollingResistance = o.optDouble("crr", 0.015), vin = o.optString("vin"),
+                        fuelModelFactor = o.optDouble("fuelFactor", 1.0), fuelBaseline = o.optString("fuelBaseline"),
                     )
                 }
             }.getOrNull()

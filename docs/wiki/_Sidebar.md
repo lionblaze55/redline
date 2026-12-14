@@ -10,6 +10,7 @@
 - [Diagnostics](Diagnostics.md)
 - [Advanced diagnostics](Advanced-Diagnostics.md)
 - [Drive logs](Drive-Logs.md)
+- [Terrain and fuel use](Terrain-and-Fuel.md)
 - [Performance](Performance.md)
 - [Vehicle profiles](Vehicle-Profiles.md)
 - [Alerts](Alerts.md)

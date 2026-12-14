@@ -1,0 +1,297 @@
+package dev.redline.obd.core.perf
+
+import dev.redline.obd.core.data.FuelType
+import dev.redline.obd.core.data.SessionData
+import dev.redline.obd.core.data.VehicleProfile
+import kotlin.math.abs
+import kotlin.math.atan
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.sin
+
+/*
+ * Terrain and expected fuel use.
+ *
+ * Elevation comes from the phone: its barometer when it has one (steady to about a metre over a
+ * few minutes), otherwise GPS altitude (wanders by several metres from fix to fix). Distance comes
+ * from the car's speed sensor. From those we work out road grade, total climb and descent, and,
+ * with the vehicle profile, how much fuel a drive should have needed. Comparing that with what the
+ * car actually burned separates "that was a hilly, fast route" from "the car is using more fuel
+ * than it should".
+ *
+ * Everything here is plain Kotlin with no Android dependencies, so it's covered by JVM tests.
+ */
+
+/**
+ * Counts total climb and descent while ignoring noise. Readings are first smoothed (each new one
+ * weighted by [smoothing]), then a change only counts once the altitude has moved more than
+ * [thresholdM] away from the last turning point, so jitter on flat ground adds nothing. Smoothing
+ * delays the count slightly but doesn't change the totals.
+ */
+class ClimbCounter(private val thresholdM: Double, private val smoothing: Double = 1.0) {
+    var climbM = 0.0; private set
+    var descentM = 0.0; private set
+    private var ref = Double.NaN
+    private var smooth = Double.NaN
+
+    fun add(altM: Double) {
+        if (altM.isNaN()) return
+        smooth = if (smooth.isNaN()) altM else smooth + smoothing * (altM - smooth)
+        if (ref.isNaN()) { ref = smooth; return }
+        if (smooth > ref + thresholdM) { climbM += smooth - ref; ref = smooth }
+        else if (smooth < ref - thresholdM) { descentM += ref - smooth; ref = smooth }
+    }
+
+    fun reset() { climbM = 0.0; descentM = 0.0; ref = Double.NaN; smooth = Double.NaN }
+
+    /** Start from earlier totals, e.g. when switching between GPS and barometer mid-trip. */
+    fun carryOver(climb: Double, descent: Double, keep: Boolean) { if (keep) { climbM = climb; descentM = descent } }
+
+    companion object {
+        /** Settings for a phone barometer: steady, so a small threshold. */
+        fun barometer() = ClimbCounter(1.0, 0.5)
+        /** Settings for GPS altitude, which wanders by several metres between fixes. */
+        fun gps() = ClimbCounter(4.0, 0.2)
+    }
+}
+
+/**
+ * Removes sudden steps from a barometric altitude stream. A car can't climb 15 m in a second, so a
+ * jump that big is the barometer's level being re-anchored to GPS (or a door slam pressure spike
+ * settling), not terrain; the stream is shifted so it carries on smoothly from where it was.
+ */
+class AltitudeDestepper(private val maxStepM: Double = 15.0) {
+    private var last = Double.NaN
+    private var shift = 0.0
+
+    fun add(altM: Double): Double {
+        if (altM.isNaN()) return altM
+        if (!last.isNaN() && abs(altM - last) > maxStepM) shift -= altM - last
+        last = altM
+        return altM + shift
+    }
+
+    fun reset() { last = Double.NaN; shift = 0.0 }
+}
+
+/**
+ * Live road grade (%) from a stream of (cumulative distance, altitude) points. Grade is the
+ * altitude change over the last 80–400 m of travel, so it reacts within a few seconds at road
+ * speeds but isn't thrown about by single noisy fixes. While the car is stopped the last grade is
+ * held. Altitude is lightly smoothed first; [smoothing] is the weight of each new reading (use a
+ * smaller value for GPS than for a barometer).
+ */
+class GradeEstimator(private val smoothing: Double = 0.3) {
+    private val dist = ArrayDeque<Double>()
+    private val alt = ArrayDeque<Double>()
+    private var smoothAlt = Double.NaN
+    var gradePct = 0.0; private set
+    var valid = false; private set
+
+    fun add(distanceM: Double, altM: Double): Double {
+        if (altM.isNaN() || distanceM.isNaN()) return gradePct
+        smoothAlt = if (smoothAlt.isNaN()) altM else smoothAlt + smoothing * (altM - smoothAlt)
+        // Only add a point once we've moved at least 5 m, so a stationary car doesn't fill the window.
+        if (dist.isNotEmpty() && distanceM - dist.last() < 5.0) return gradePct
+        dist.addLast(distanceM); alt.addLast(smoothAlt)
+        while (dist.size > 2 && distanceM - dist[1] >= MIN_WINDOW_M) { dist.removeFirst(); alt.removeFirst() }
+        while (dist.size > 2 && distanceM - dist.first() > MAX_WINDOW_M) { dist.removeFirst(); alt.removeFirst() }
+        val run = distanceM - dist.first()
+        if (run >= MIN_WINDOW_M) {
+            gradePct = ((smoothAlt - alt.first()) / run * 100).coerceIn(-MAX_GRADE, MAX_GRADE)
+            valid = true
+        }
+        return gradePct
+    }
+
+    fun reset() { dist.clear(); alt.clear(); smoothAlt = Double.NaN; gradePct = 0.0; valid = false }
+
+    companion object {
+        const val MIN_WINDOW_M = 80.0
+        const val MAX_WINDOW_M = 400.0
+        /** Public roads rarely exceed 20%; anything beyond 30% is a bad altitude reading. */
+        const val MAX_GRADE = 30.0
+    }
+}
+
+/**
+ * Physics model of the fuel a drive needs. For every second of the drive:
+ *
+ *   force at the wheels = mass × acceleration          (speeding up)
+ *                       + ½ × ρ × Cd·A × speed²          (air resistance)
+ *                       + Crr × mass × g × cos θ         (tyre rolling resistance)
+ *                       + mass × g × sin θ               (climbing; negative downhill)
+ *
+ * Positive power (force × speed) has to come from the engine, through the drivetrain. Negative
+ * power is braking or engine braking, which on modern engines costs no fuel (fuel cut-off).
+ * On top of that, the engine burns fuel to run itself and accessories (alternator, power
+ * steering, A/C), modelled as a constant load whenever the engine is running.
+ *
+ * Fuel energy = wheel energy ÷ drivetrain efficiency ÷ engine efficiency, plus accessory energy
+ * ÷ engine efficiency. Litres = energy ÷ the fuel's energy content.
+ *
+ * Average engine efficiency over a real drive (lots of part load) is much lower than an engine's
+ * peak: about 25% for petrol and 32% for diesel. The model gets the *shape* right (hills, speed,
+ * stop-start) but its absolute level varies by car, which is why it can be calibrated against a
+ * normal drive via [VehicleProfile.fuelModelFactor].
+ */
+object FuelModel {
+    const val RHO = 1.2
+    const val G = 9.81
+    const val DRIVETRAIN_EFFICIENCY = 0.85
+    const val ACCESSORY_W = 1500.0
+
+    /** Average real-world engine efficiency, by fuel. */
+    fun engineEfficiency(f: FuelType) = when (f) { FuelType.DIESEL -> 0.32; else -> 0.25 }
+
+    /** Lower heating value in MJ per kg. */
+    fun energyMjPerKg(f: FuelType) = when (f) { FuelType.GASOLINE -> 43.4; FuelType.DIESEL -> 42.8; FuelType.E85 -> 29.2 }
+
+    /** Where the energy at the wheels and for accessories went, in joules (before engine losses). */
+    data class Energy(
+        val accelerationJ: Double, val aeroJ: Double, val rollingJ: Double, val climbJ: Double, val accessoriesJ: Double,
+    ) {
+        val totalJ get() = accelerationJ + aeroJ + rollingJ + climbJ + accessoriesJ
+    }
+
+    /**
+     * Expected fuel in litres for a drive sampled once per second. [speedMs] is speed in m/s,
+     * [gradePct] the road grade (NaN or 0 for unknown), [engineOn] whether the engine was running
+     * (used for accessory load at standstill).
+     */
+    fun expected(
+        speedMs: DoubleArray, gradePct: DoubleArray, engineOn: BooleanArray, p: VehicleProfile, dtS: Double = 1.0,
+    ): Pair<Double, Energy> {
+        val m = p.weightKg
+        var acc = 0.0; var aero = 0.0; var roll = 0.0; var climb = 0.0; var accessories = 0.0
+        var wheelJ = 0.0
+        for (i in speedMs.indices) {
+            val v = speedMs[i]
+            if (engineOn[i]) accessories += ACCESSORY_W * dtS
+            if (v < 0.3) continue
+            // Acceleration from neighbouring samples (central difference smooths whole-km/h steps).
+            val lo = max(0, i - 1); val hi = minOf(speedMs.size - 1, i + 1)
+            val a = if (hi > lo) (speedMs[hi] - speedMs[lo]) / ((hi - lo) * dtS) else 0.0
+            val g = gradePct[i].let { if (it.isNaN()) 0.0 else it }
+            val theta = atan(g / 100)
+            val fAcc = m * a
+            val fAero = 0.5 * RHO * p.cdA * v * v
+            val fRoll = p.rollingResistance * m * G * cos(theta)
+            val fClimb = m * G * sin(theta)
+            val power = (fAcc + fAero + fRoll + fClimb) * v
+            if (power <= 0) continue // coasting or braking: fuel cut-off
+            val e = power * dtS
+            wheelJ += e
+            // Attribute this second's energy to each positive force in proportion.
+            val parts = doubleArrayOf(max(fAcc, 0.0), fAero, fRoll, max(fClimb, 0.0))
+            val sum = parts.sum()
+            if (sum > 0) {
+                acc += e * parts[0] / sum; aero += e * parts[1] / sum
+                roll += e * parts[2] / sum; climb += e * parts[3] / sum
+            }
+        }
+        val eff = engineEfficiency(p.fuelType)
+        val fuelJ = wheelJ / DRIVETRAIN_EFFICIENCY / eff + accessories / eff
+        val kg = fuelJ / (energyMjPerKg(p.fuelType) * 1e6)
+        val litres = kg / (p.fuelType.densityGL / 1000.0) * p.fuelModelFactor
+        return litres to Energy(acc, aero, roll, climb, accessories)
+    }
+}
+
+/**
+ * Everything the drive viewer shows about terrain and fuel for one recorded drive.
+ * Distances in km, altitudes in metres, grades in %, fuel in litres. [actualFuelL] is what the car
+ * reported (NaN if it couldn't), [expectedFuelL] the model's estimate (NaN without speed data).
+ */
+data class DriveAnalysis(
+    val distanceKm: Double,
+    val climbM: Double,
+    val descentM: Double,
+    val steepestClimbPct: Double,
+    val steepestDescentPct: Double,
+    val altitudeSource: String?,
+    val expectedFuelL: Double,
+    val actualFuelL: Double,
+    val expectedUncalibratedL: Double,
+    val energy: FuelModel.Energy?,
+) {
+    /** Actual ÷ expected − 1: +0.12 means 12% more fuel than the model expected. NaN if either is missing. */
+    val deviation: Double get() =
+        if (expectedFuelL > 0 && !actualFuelL.isNaN() && actualFuelL > 0) actualFuelL / expectedFuelL - 1 else Double.NaN
+
+    companion object {
+        private const val SPEED = "01.0D"
+        private const val GPS_SPEED = "gps.speed"
+        private const val RPM = "01.0C"
+        const val BARO_ALT = "baro.alt"
+        const val GPS_ALT = "gps.alt"
+
+        /** Analyse a recorded drive with the given vehicle profile. */
+        fun of(data: SessionData, p: VehicleProfile): DriveAnalysis {
+            val speed = data.series[SPEED]?.takeIf { it.first.size >= 2 } ?: data.series[GPS_SPEED]
+            val baro = data.series[BARO_ALT]?.takeIf { it.first.size >= 20 }
+            val altSeries = baro ?: data.series[GPS_ALT]?.takeIf { it.first.size >= 5 }
+            val altSource = when { baro != null -> "barometer"; altSeries != null -> "GPS"; else -> null }
+            val actual = data.summary.fuelL.takeIf { it > 0 } ?: Double.NaN
+            if (speed == null) return DriveAnalysis(data.summary.distanceKm, Double.NaN, Double.NaN, Double.NaN, Double.NaN,
+                altSource, Double.NaN, actual, Double.NaN, null)
+
+            // Resample to one point per second.
+            val endMs = max(speed.first.last(), altSeries?.first?.lastOrNull() ?: 0L)
+            val n = (endMs / 1000).toInt() + 1
+            val v = DoubleArray(n) { sampleAt(speed, it * 1000L, hold = true) / 3.6 }
+            val destep = AltitudeDestepper()
+            val alt = DoubleArray(n) {
+                if (altSeries == null) Double.NaN
+                else sampleAt(altSeries, it * 1000L, hold = false).let { a -> if (baro != null) destep.add(a) else a }
+            }
+            val rpm = data.series[RPM]
+            val engineOn = BooleanArray(n) { i -> if (rpm != null) sampleAt(rpm, i * 1000L, hold = true) > 300 else v[i] > 0.3 }
+
+            // Distance, grade and climb.
+            val grades = DoubleArray(n) { Double.NaN }
+            val counter = if (baro != null) ClimbCounter.barometer() else ClimbCounter.gps()
+            val est = GradeEstimator(if (baro != null) 0.5 else 0.2)
+            var distM = 0.0
+            var steepUp = 0.0; var steepDown = 0.0
+            for (i in 0 until n) {
+                if (i > 0) distM += (v[i] + v[i - 1]) / 2
+                if (!alt[i].isNaN()) {
+                    counter.add(alt[i])
+                    val g = est.add(distM, alt[i])
+                    if (est.valid) {
+                        grades[i] = g
+                        steepUp = max(steepUp, g); steepDown = minOf(steepDown, g)
+                    }
+                }
+            }
+            val (rawL, energy) = FuelModel.expected(v, grades, engineOn, p.copy(fuelModelFactor = 1.0))
+            val hasAlt = altSeries != null
+            return DriveAnalysis(
+                distanceKm = distM / 1000,
+                climbM = if (hasAlt) counter.climbM else Double.NaN,
+                descentM = if (hasAlt) counter.descentM else Double.NaN,
+                steepestClimbPct = if (hasAlt) steepUp else Double.NaN,
+                steepestDescentPct = if (hasAlt) abs(steepDown) else Double.NaN,
+                altitudeSource = altSource,
+                expectedFuelL = rawL * p.fuelModelFactor,
+                actualFuelL = actual,
+                expectedUncalibratedL = rawL,
+                energy = energy,
+            )
+        }
+
+        /** Value of a (time ms, value) series at [t]: linear interpolation, or the last value if [hold]. */
+        internal fun sampleAt(s: Pair<LongArray, FloatArray>, t: Long, hold: Boolean): Double {
+            val (ts, vs) = s
+            if (ts.isEmpty()) return Double.NaN
+            if (t <= ts[0]) return vs[0].toDouble()
+            if (t >= ts.last()) return vs.last().toDouble()
+            var lo = 0; var hi = ts.size - 1
+            while (hi - lo > 1) { val mid = (lo + hi) / 2; if (ts[mid] <= t) lo = mid else hi = mid }
+            if (hold) return vs[lo].toDouble()
+            val f = (t - ts[lo]).toDouble() / (ts[hi] - ts[lo]).coerceAtLeast(1)
+            return vs[lo] + f * (vs[hi] - vs[lo])
+        }
+    }
+}

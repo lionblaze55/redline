@@ -133,31 +133,48 @@ class BrakeTimer(var fromKmh: Double) {
  */
 object Dyno {
     data class Point(val rpm: Double, val kw: Double, val nm: Double)
-    data class Result(val points: List<Point>, val peakKw: Double, val peakKwRpm: Double, val peakNm: Double, val peakNmRpm: Double)
+    data class Result(
+        val points: List<Point>, val peakKw: Double, val peakKwRpm: Double, val peakNm: Double, val peakNmRpm: Double,
+        /** Average road grade over the pull (%). Non-zero means the hill correction was applied. */
+        val avgGradePct: Double = 0.0,
+    )
+    /** One reading during a pull: time, vehicle speed (km/h), engine speed and road grade (% , + uphill). */
+    data class Sample(val t: Long, val kmh: Double, val rpm: Double, val gradePct: Double = 0.0)
 
     private const val RHO = 1.2
     private const val G = 9.81
 
-    fun compute(samples: List<Triple<Long, Double, Double>>, p: VehicleProfile): Result? {
+    /**
+     * Wheel power from a full-throttle pull. Force at the wheels is what it took to accelerate the
+     * car, push the air aside, roll the tyres and lift the car up the slope (m·g·sin θ). Without the
+     * slope term a pull uphill reads low and one downhill reads high; with it, either direction
+     * gives the same curve, provided the grade is known (phone barometer or GPS).
+     */
+    fun compute(samples: List<Sample>, p: VehicleProfile): Result? {
         if (samples.size < 8) return null
         // Smooth speed with a centered moving average to tame quantisation (speed is whole km/h).
-        val s = samples.sortedBy { it.first }
+        val s = samples.sortedBy { it.t }
         val v = DoubleArray(s.size) { i ->
             val lo = max(0, i - 2); val hi = minOf(s.size - 1, i + 2)
-            (lo..hi).sumOf { s[it].second } / (hi - lo + 1) / 3.6
+            (lo..hi).sumOf { s[it].kmh } / (hi - lo + 1) / 3.6
         }
         val raw = mutableListOf<Point>()
+        val grades = mutableListOf<Double>()
         for (i in 2 until s.size - 2) {
-            val dt = (s[i + 2].first - s[i - 2].first) / 1000.0
+            val dt = (s[i + 2].t - s[i - 2].t) / 1000.0
             if (dt <= 0) continue
             val a = (v[i + 2] - v[i - 2]) / dt
             val vel = v[i]
-            val rpm = s[i].third
+            val rpm = s[i].rpm
             if (a <= 0 || rpm < 500) continue
-            val force = p.weightKg * a + 0.5 * RHO * p.cdA * vel * vel + p.rollingResistance * p.weightKg * G
+            val theta = kotlin.math.atan(s[i].gradePct.let { if (it.isNaN()) 0.0 else it } / 100)
+            val force = p.weightKg * a + 0.5 * RHO * p.cdA * vel * vel +
+                p.rollingResistance * p.weightKg * G * kotlin.math.cos(theta) + p.weightKg * G * kotlin.math.sin(theta)
             val watts = force * vel
+            if (watts <= 0) continue
             val nm = watts / (rpm * 2 * Math.PI / 60)
             raw += Point(rpm, watts / 1000, nm)
+            grades += s[i].gradePct.let { if (it.isNaN()) 0.0 else it }
         }
         if (raw.size < 4) return null
         // Bin by 250 rpm
@@ -166,7 +183,7 @@ object Dyno {
         }
         val pk = pts.maxBy { it.kw }
         val pt = pts.maxBy { it.nm }
-        return Result(pts, pk.kw, pk.rpm, pt.nm, pt.rpm)
+        return Result(pts, pk.kw, pk.rpm, pt.nm, pt.rpm, grades.average())
     }
 }
 

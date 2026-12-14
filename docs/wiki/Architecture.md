@@ -21,7 +21,7 @@ Redline is a single-module Android app written in Kotlin with Jetpack Compose. T
 │ core/transport    Classic BT, BLE, Wi-Fi, simulator          │
 │ core/data         models, units, sessions, Torque CSV        │
 │ core/can          DBC parsing, CAN monitor helpers           │
-│ core/perf         timers, dyno, speed-density                │
+│ core/perf         timers, dyno, speed-density, terrain/fuel  │
 └──────────────────────────────────────────────────────────────┘
 ```
 

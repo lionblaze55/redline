@@ -20,6 +20,7 @@ Tap a drive to open it.
 - **Graphs**: pick up to five sensors with the chips; RPM, speed and boost are picked to start with. They share a time axis. Tap or drag on the chart to read every selected value at that moment.
 - **Route map**: the GPS route on an OpenStreetMap map, coloured by the first selected sensor from low (blue) through amber to high (red). Colouring by speed, RPM or boost shows where you pushed hard.
 - **Summary**: duration, distance, fuel used, top speed, adapter, protocol and the list of sensors logged.
+- **Terrain and fuel**: elevation profile, total climb and descent, steepest grades, and the fuel the drive should have taken compared with what it used. See [Terrain and fuel use](Terrain-and-Fuel.md).
 - **Replay on dashboard** plays the drive back through the live dashboards in real time; **4× speed** plays it faster. Alerts fire during replay just as they did live, which makes replay handy for checking alert thresholds. The status pill shows replay progress; open the connect sheet and tap **Stop** to end it.
 - **Export CSV** opens the share sheet with a spreadsheet-friendly file.
 - **Delete** removes the drive from the phone.

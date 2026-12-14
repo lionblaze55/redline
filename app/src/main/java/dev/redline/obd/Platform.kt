@@ -70,6 +70,34 @@ class PhoneSensors(private val app: RedlineApp) : LocationListener, SensorEventL
     private var zeroLat = 0f
     private var lastPublish = 0L
 
+    // Barometer state. Pressure gives altitude changes accurate to about a metre, far steadier than
+    // GPS altitude, but its absolute level drifts with the weather. So we take the shape from the
+    // barometer and slowly pull its level towards GPS altitude (over a few minutes) whenever GPS
+    // has a fix. Without GPS it still reads relative height, which is all grade and climb need.
+    private var baroOn = false
+    private var smoothHpa = Double.NaN
+    private var baroOffset = Double.NaN
+    private var lastBaroPublish = 0L
+    private var lastBaroRaw = Double.NaN
+    private val baroListener = object : SensorEventListener {
+        override fun onSensorChanged(e: SensorEvent) {
+            val hpa = e.values[0].toDouble()
+            if (hpa < 300 || hpa > 1100) return
+            smoothHpa = if (smoothHpa.isNaN()) hpa else smoothHpa + 0.15 * (hpa - smoothHpa)
+            val now = System.currentTimeMillis()
+            if (now - lastBaroPublish < 1000) return
+            lastBaroPublish = now
+            val raw = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, smoothHpa.toFloat()).toDouble()
+            lastBaroRaw = raw
+            val alt = raw + (baroOffset.takeIf { !it.isNaN() } ?: 0.0)
+            app.obd.publishExternal(mapOf(Calculated.BARO_ALT.key to alt))
+        }
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
+
+    /** True if this phone has a barometer, so grade and climb will be precise rather than GPS-based. */
+    val hasBarometer: Boolean get() = sm.getDefaultSensor(Sensor.TYPE_PRESSURE) != null
+
     fun hasLocationPermission() =
         ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
@@ -102,6 +130,16 @@ class PhoneSensors(private val app: RedlineApp) : LocationListener, SensorEventL
         } else if (!wantAccel && accelOn) {
             sm.unregisterListener(this); accelOn = false
         }
+        // The barometer needs no permission and uses very little power, so it runs whenever
+        // anything is connected, giving grade and climb even with GPS logging off.
+        if (want && !baroOn) {
+            sm.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let {
+                sm.registerListener(baroListener, it, SensorManager.SENSOR_DELAY_NORMAL)
+                baroOn = true
+            }
+        } else if (!want && baroOn) {
+            sm.unregisterListener(baroListener); baroOn = false; smoothHpa = Double.NaN
+        }
     }
 
     /**
@@ -113,7 +151,14 @@ class PhoneSensors(private val app: RedlineApp) : LocationListener, SensorEventL
     override fun onLocationChanged(l: Location) {
         val out = HashMap<String, Double>()
         if (l.hasSpeed()) out[Calculated.GPS_SPEED.key] = l.speed * 3.6
-        if (l.hasAltitude()) out[Calculated.GPS_ALT.key] = l.altitude
+        if (l.hasAltitude()) {
+            out[Calculated.GPS_ALT.key] = l.altitude
+            // Anchor the barometer's level to GPS: the first good fix sets it, later fixes nudge it.
+            if (!lastBaroRaw.isNaN() && l.hasAccuracy() && l.accuracy < 30) {
+                val target = l.altitude - lastBaroRaw
+                baroOffset = if (baroOffset.isNaN()) target else baroOffset + 0.005 * (target - baroOffset)
+            }
+        }
         app.obd.publishExternal(out)
         app.obd.record(mapOf("gps.lat" to l.latitude, "gps.lon" to l.longitude))
     }

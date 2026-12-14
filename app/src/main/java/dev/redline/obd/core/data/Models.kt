@@ -109,6 +109,14 @@ data class VehicleProfile(
     /** Tyre rolling resistance coefficient, for the dyno. 0.010-0.015 for car tyres on tarmac. */
     val rollingResistance: Double = 0.015,
     val vin: String = "",
+    /**
+     * Scales the physics fuel model (FuelModel) to this car. 1.0 is uncalibrated. Set from a
+     * normal drive with "Use as baseline" in the drive viewer, so later drives show how far they
+     * are from this car's own normal rather than from a generic car.
+     */
+    val fuelModelFactor: Double = 1.0,
+    /** Which drive the calibration came from, shown to the user. Empty when uncalibrated. */
+    val fuelBaseline: String = "",
 )
 
 /**

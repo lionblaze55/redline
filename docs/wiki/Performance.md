@@ -41,10 +41,10 @@ Measures distance and time from 60 mph (or 100 km/h) to a stop.
 
 ## Road dyno
 
-The road dyno draws power and torque curves from a single full-throttle pull. It works out the force needed to accelerate the car at each moment, plus the force lost to air resistance and tyre rolling resistance:
+The road dyno draws power and torque curves from a single full-throttle pull. It works out the force needed to accelerate the car at each moment, plus the force lost to air resistance, tyre rolling resistance and, on a slope, lifting the car:
 
 ```
-force = mass × acceleration + ½ × air density × Cd·A × speed² + rolling resistance × mass × g
+force = mass × acceleration + ½ × air density × Cd·A × speed² + rolling resistance × mass × g × cos θ + mass × g × sin θ
 power = force × speed
 torque = power ÷ engine angular speed (from RPM)
 ```
@@ -66,13 +66,15 @@ The dyno uses three figures from your [vehicle profile](Vehicle-Profiles.md):
 
 - **Weight**: the biggest factor. Include the driver and fuel. 10% too heavy gives 10% too much power.
 - **Drag area (Cd·A)**: the drag coefficient multiplied by the car's frontal area, in m². Air resistance grows with the square of speed: at 100 mph a typical sedan needs 45–50 hp just to push the air aside, so ignoring it would make the top of every curve read far too low. The default of 0.65 m² suits most sedans; hatchbacks are often 0.6–0.7, SUVs and pickups 0.9–1.2.
-- **Rolling resistance**: tyre losses, fixed at 0.015 for now.
+- **Rolling resistance**: tyre losses. 0.015 suits most car tyres on tarmac; low-rolling-resistance tyres are nearer 0.010.
 
 The ECU doesn't report any of these, which is why they're settings.
 
 ### Getting consistent results
 
-A road dyno is best for comparing before and after a change. Use the same road (flat, or the same direction on the same slope), the same gear, similar temperatures and the same fuel level. Wind and slope affect the result; a 1% slope changes it noticeably.
+A road dyno is best for comparing before and after a change. Use the same road, the same gear, similar temperatures and the same fuel level.
+
+Slope is corrected using the live [road grade](Terrain-and-Fuel.md#live-values). Without it, a brisk pull up a 5% slope reads about 16% low. The result shows the slope it corrected for. The correction is best with a phone barometer. GPS grade is rougher, so on a GPS-only phone a flat road still gives the most repeatable results. Wind isn't corrected; run in both directions and average if it's windy.
 
 ## G-meter
 

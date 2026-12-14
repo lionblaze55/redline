@@ -55,6 +55,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -159,6 +160,8 @@ private fun ProfileDialog(p: VehicleProfile, isNew: Boolean, onDismiss: () -> Un
     var tank by remember { mutableStateOf(fmt1(p.tankL)) }
     var weight by remember { mutableStateOf(p.weightKg.toInt().toString()) }
     var cda by remember { mutableStateOf(String.format(Locale.US, "%.2f", p.cdA)) }
+    var crr by remember { mutableStateOf(String.format(Locale.US, "%.3f", p.rollingResistance)) }
+    var factor by remember { mutableDoubleStateOf(p.fuelModelFactor) }
     @Composable fun num(label: String, v: String, set: (String) -> Unit, m: Modifier) =
         OutlinedTextField(v, set, m, label = { Text(label) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
     AlertDialog(
@@ -176,9 +179,18 @@ private fun ProfileDialog(p: VehicleProfile, isNew: Boolean, onDismiss: () -> Un
                     num("Tank (L)", tank, { tank = it }, Modifier.weight(1f))
                     num("Weight (kg)", weight, { weight = it }, Modifier.weight(1f))
                 }
-                num("Drag area Cd·A (m²)", cda, { cda = it }, Modifier.fillMaxWidth())
-                Text("Weight should include driver and fuel. VE is only used when the car has no MAF sensor; 80–85 % suits most engines.",
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    num("Drag Cd·A (m²)", cda, { cda = it }, Modifier.weight(1f))
+                    num("Rolling resist.", crr, { crr = it }, Modifier.weight(1f))
+                }
+                Text("Weight should include driver and fuel. VE is only used when the car has no MAF sensor; 80–85 % suits most engines. " +
+                    "Drag area and rolling resistance feed the dyno and expected fuel use: a typical saloon is about 0.65 m² and 0.012–0.015.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (factor != 1.0) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Fuel model calibrated ×${String.format(Locale.US, "%.2f", factor)}", Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { factor = 1.0 }) { Text("Reset") }
+                }
             }
         },
         confirmButton = {
@@ -189,6 +201,8 @@ private fun ProfileDialog(p: VehicleProfile, isNew: Boolean, onDismiss: () -> Un
                     volumetricEfficiency = (ve.toDoubleOrNull() ?: 85.0) / 100,
                     tankL = tank.toDoubleOrNull() ?: p.tankL, weightKg = weight.toDoubleOrNull() ?: p.weightKg,
                     cdA = cda.toDoubleOrNull() ?: p.cdA,
+                    rollingResistance = crr.toDoubleOrNull()?.takeIf { it in 0.003..0.05 } ?: p.rollingResistance,
+                    fuelModelFactor = factor, fuelBaseline = if (factor == 1.0) "" else p.fuelBaseline,
                 ))
             }) { Text("Save") }
         },
@@ -550,15 +564,16 @@ private fun DynoTab(app: RedlineApp) {
     val fmt = remember(settings) { UnitFormatter(settings) }
     val g = LocalGauge.current
     var running by remember { mutableStateOf(false) }
-    val samples = remember { mutableStateListOf<Triple<Long, Double, Double>>() }
+    val samples = remember { mutableStateListOf<Dyno.Sample>() }
     var result by remember { mutableStateOf<Dyno.Result?>(null) }
     val speed = values["01.0D"]; val rpm = values["01.0C"]
     LaunchedEffect(speed, rpm) {
-        if (running && speed != null && rpm != null) samples += Triple(System.currentTimeMillis(), speed, rpm)
+        // Grade is whatever the phone last measured; a pull is short, so it rarely changes much.
+        if (running && speed != null && rpm != null) samples += Dyno.Sample(System.currentTimeMillis(), speed, rpm, values[Calculated.GRADE.key] ?: 0.0)
     }
     val profile = app.store.activeProfile()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Hint("Pick a gear (3rd is typical), slow to about 2,000 rpm, press Start, then floor it to near redline and press Stop. Uses ${profile.name}: ${profile.weightKg.toInt()} kg, Cd·A ${profile.cdA}.")
+        Hint("Pick a gear (3rd is typical), slow to about 2,000 rpm, press Start, then floor it to near redline and press Stop. Uses ${profile.name}: ${profile.weightKg.toInt()} kg, Cd·A ${profile.cdA}. Slopes are corrected for using the road grade, so a flat road isn't required.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
                 if (!running) { samples.clear(); result = null; running = true }
@@ -591,6 +606,9 @@ private fun DynoTab(app: RedlineApp) {
                     Modifier.fillMaxWidth().height(200.dp), normalize = true,
                 )
                 Text("${r.points.first().rpm.toInt()}–${r.points.last().rpm.toInt()} rpm · power (blue) and torque (amber) at the wheels, estimated",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (kotlin.math.abs(r.avgGradePct) >= 0.5) Text(
+                    "Corrected for a ${"%.1f".format(kotlin.math.abs(r.avgGradePct))}% ${if (r.avgGradePct > 0) "uphill" else "downhill"} slope",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

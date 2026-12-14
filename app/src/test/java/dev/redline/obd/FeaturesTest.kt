@@ -163,7 +163,7 @@ class FeaturesTest {
 
         val p = VehicleProfile("p", "Test", weightKg = 1500.0, cdA = 0.0, rollingResistance = 0.0)
         // 1500 kg at 3 m/s² -> F = 4500 N; at 20 m/s power = 90 kW
-        val samples = (0..40).map { i -> val ms = i * 250L; Triple(ms, (10 + 3.0 * ms / 1000) * 3.6, 2000.0 + i * 100) }
+        val samples = (0..40).map { i -> val ms = i * 250L; Dyno.Sample(ms, (10 + 3.0 * ms / 1000) * 3.6, 2000.0 + i * 100) }
         val res = Dyno.compute(samples, p)!!
         val near20 = res.points.minBy { kotlin.math.abs(it.rpm - 3375) }
         assertTrue(near20.kw in 80.0..100.0)

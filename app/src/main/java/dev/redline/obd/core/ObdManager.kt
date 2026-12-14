@@ -21,6 +21,9 @@ import dev.redline.obd.core.obd.Pids
 import dev.redline.obd.core.obd.Readiness
 import dev.redline.obd.core.obd.TestResult
 import dev.redline.obd.core.obd.VehicleInfo
+import dev.redline.obd.core.perf.AltitudeDestepper
+import dev.redline.obd.core.perf.ClimbCounter
+import dev.redline.obd.core.perf.GradeEstimator
 import dev.redline.obd.core.perf.SpeedDensity
 import dev.redline.obd.core.transport.ConnectTarget
 import dev.redline.obd.core.transport.Transport
@@ -170,6 +173,13 @@ class ObdManager(
     private var tripTime = 0.0
     private var lastTick = 0L
 
+    // terrain: grade and climb from phone altitude (barometer preferred, GPS otherwise)
+    private var terrainSource: String? = null
+    private var grade = GradeEstimator()
+    private var climb = ClimbCounter.gps()
+    private var lastTerrainMs = 0L
+    private val destep = AltitudeDestepper()
+
     // alert state: rule id -> currently tripped
     // Alerts are checked from the poll loop and from phone-sensor callbacks, so this must be thread-safe.
     private val tripped = ConcurrentHashMap<String, Boolean>()
@@ -195,9 +205,11 @@ class ObdManager(
     /** Zero the trip computer (distance, fuel used, time). Trip figures otherwise survive reconnects. */
     fun resetTrip() {
         tripDistance = 0.0; tripFuel = 0.0; tripTime = 0.0
+        terrainSource = null
         // Averages are derived from the totals, so clear them too rather than leave stale values on screen.
         _values.update { it - setOf(Calculated.TRIP_ECONOMY.key, Calculated.TRIP_AVG_SPEED.key) }
-        publish(mapOf(Calculated.TRIP_DISTANCE.key to 0.0, Calculated.TRIP_FUEL.key to 0.0, Calculated.TRIP_TIME.key to 0.0))
+        publish(mapOf(Calculated.TRIP_DISTANCE.key to 0.0, Calculated.TRIP_FUEL.key to 0.0, Calculated.TRIP_TIME.key to 0.0,
+            Calculated.TRIP_CLIMB.key to 0.0, Calculated.TRIP_DESCENT.key to 0.0))
         log("Trip reset")
     }
 
@@ -616,6 +628,7 @@ class ObdManager(
         out[Calculated.TRIP_DISTANCE.key] = tripDistance
         out[Calculated.TRIP_FUEL.key] = tripFuel
         out[Calculated.TRIP_TIME.key] = tripTime
+        terrain(v, now, out)
         val tripL100 = if (tripDistance > 0.1) tripFuel / tripDistance * 100 else null
         tripL100?.let { out[Calculated.TRIP_ECONOMY.key] = it }
         if (tripTime > 5) out[Calculated.TRIP_AVG_SPEED.key] = tripDistance / tripTime * 3600
@@ -635,6 +648,37 @@ class ObdManager(
         }
         _values.update { old -> HashMap(old).apply { putAll(out) } }
         checkAlerts(out, now)
+    }
+
+    /**
+     * Road grade and trip climb/descent. Altitude comes from the phone's barometer when it has one
+     * (steady to about a metre) and GPS otherwise; distance comes from the trip computer. Fed at most
+     * once a second so repeated readings between GPS fixes don't count as extra samples. If the
+     * altitude source changes (barometer appears or disappears), grade starts over but the climb
+     * totals carry on.
+     */
+    private fun terrain(v: Map<String, Double>, now: Long, out: MutableMap<String, Double>) {
+        val baro = v[Calculated.BARO_ALT.key]
+        val alt = baro ?: v[Calculated.GPS_ALT.key]
+        if (alt != null && now - lastTerrainMs >= 1000) {
+            lastTerrainMs = now
+            val source = if (baro != null) "baro" else "gps"
+            if (source != terrainSource) {
+                val keepClimb = climb.climbM; val keepDescent = climb.descentM
+                grade = GradeEstimator(if (baro != null) 0.5 else 0.2)
+                climb = (if (baro != null) ClimbCounter.barometer() else ClimbCounter.gps()).also { it.carryOver(keepClimb, keepDescent, terrainSource != null) }
+                terrainSource = source
+                destep.reset()
+            }
+            val a = if (baro != null) destep.add(alt) else alt
+            climb.add(a)
+            grade.add(tripDistance * 1000, a)
+        }
+        if (terrainSource != null) {
+            if (grade.valid) out[Calculated.GRADE.key] = grade.gradePct
+            out[Calculated.TRIP_CLIMB.key] = climb.climbM
+            out[Calculated.TRIP_DESCENT.key] = climb.descentM
+        }
     }
 
     // ------------------------------------------------------------------ replay

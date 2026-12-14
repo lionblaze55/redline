@@ -39,7 +39,7 @@ You'll need Android 7.0 or newer. Don't have an adapter yet? The app has a built
 - Dashboard mode: full screen on a black background, swipe between pages, mirror it for a windshield HUD, and the screen stays on.
 - Every sensor the car reports, each with a graph of the last 60 seconds.
 - Calculated values like boost, fuel economy, fuel flow, AFR, power, torque and range. Cars without a MAF sensor get an airflow estimate from manifold pressure.
-- Phone sensors too: GPS speed and altitude, how far off your speedometer is, and a G-meter.
+- Phone sensors too: GPS speed, altitude from GPS or the barometer, live road grade, how far off your speedometer is, and a G-meter.
 - Alerts that beep and talk to you ("Coolant temperature high, 232 degrees") when something goes past a limit you set.
 
 ### Diagnosing
@@ -50,6 +50,7 @@ You'll need Android 7.0 or newer. Don't have an adapter yet? The app has a built
 - J1939 fault codes, described in plain English.
 
 ### Recording
+- Each drive shows its climbs and grades and how much fuel it should have taken, so you can tell a hilly route from a car that's using too much.
 - Every drive gets logged with its GPS route. Scrub through the graphs, see the route coloured by any sensor, play it back on the dashboard, or export it as CSV.
 - Performance timers: 0–60 and 0–100, quarter mile with the usual splits and trap speeds, 60–0 braking, a road dyno for power and torque curves, and a G-meter.
 
@@ -95,7 +96,7 @@ core/obd         Monitors (Mode 05/06/09), J1939 decoding, ResponseParser (heade
                  custom PIDs), Pids (SAE J1979 table), Dtc (+ descriptions, readiness), Expression (Torque equations)
 core/data        Units/formatting, settings, vehicle profiles, alerts, session recording, CSV export, Torque CSV import
 core/can         DBC parser/decoder and CAN monitor helpers
-core/perf        Drag/sprint/brake timers, road dyno, speed-density airflow
+core/perf        Drag/sprint/brake timers, road dyno, speed-density airflow, terrain and fuel model
 core/ObdManager  connection lifecycle, poll planning by subscription, derived values, trip computer
 ui/              Compose screens and Canvas gauges
 ```

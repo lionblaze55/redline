@@ -289,6 +289,7 @@ fun SessionViewer(app: RedlineApp, id: String, onBack: () -> Unit, onReplay: () 
                 KeyValue("Protocol", s.protocol)
                 KeyValue("Sensors logged", "${s.keys.size}")
             }
+            DriveTerrainSection(app, d, fmt)
             Spacer(Modifier.height(24.dp))
         }
     }

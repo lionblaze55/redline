@@ -119,6 +119,8 @@ See [Calculated values](Calculated-Values.md) for how each one is worked out.
 | `trip.distance` | Trip distance | km | Trip |
 | `trip.fuel` | Trip fuel used | L | Trip |
 | `trip.economy` | Trip average economy | L/100 km | Trip |
+| `trip.climb` | Trip climb (total ascent) | m | Trip |
+| `trip.descent` | Trip descent (total) | m | Trip |
 | `trip.time` | Trip time | s | Trip |
 | `trip.avgspeed` | Trip average speed | km/h | Trip |
 | `calc.maf` | Mass air flow (estimated) | g/s | Calculated |
@@ -126,6 +128,8 @@ See [Calculated values](Calculated-Values.md) for how each one is worked out.
 | `calc.torque` | Engine torque (from % and reference) | N·m | Calculated |
 | `gps.speed` | GPS speed | km/h | Phone sensors |
 | `gps.alt` | Altitude (GPS) | m | Phone sensors |
+| `baro.alt` | Altitude (barometer) | m | Phone sensors |
+| `calc.grade` | Road grade | % | Phone sensors |
 | `calc.speederror` | Speedometer error (OBD vs GPS) | % | Phone sensors |
 | `accel.long` | Acceleration (longitudinal) | g | Phone sensors |
 | `accel.lat` | Cornering (lateral) | g | Phone sensors |
