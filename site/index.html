@@ -152,8 +152,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
 <section id="top" class="wrap hero split">
   <div>
     <div class="chip" style="margin-bottom: 22px">Free &amp; open source · GPL-3.0 · v__VERSION__</div>
-    <h1>Everything your car knows. None of the clutter.</h1>
-    <p class="lead">Redline is an OBD-II app for Android. Plug in a cheap adapter and get live gauges, trouble codes, drive logs and performance timers, all on screens that are easy to read at a glance. It's compatible with most Bluetooth and Wi-Fi OBD-II adapters, including budget ELM327 clones.</p>
+    <h1>See what your engine is actually doing.</h1>
+    <p class="lead">Redline is a free OBD-II app for Android. Plug a Bluetooth or Wi-Fi adapter into the port under your dash and you get live gauges, trouble codes, drive logs and 0–60 times. The $15 ELM327 clones work too.</p>
     <div class="row">
       <a class="btn primary" href="https://github.com/lionblaze55/redline/releases/latest/download/redline.apk">Download the APK</a>
       <a class="btn secondary" href="https://github.com/lionblaze55/redline">View the source</a>
@@ -179,7 +179,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
   <div class="wrap" style="padding-top: 88px; padding-bottom: 88px; display: flex; flex-direction: column; gap: 40px">
     <div style="max-width: 720px">
       <div class="eyebrow">DASHBOARD MODE</div>
-      <h2>Put that old phone to work as a gauge cluster.</h2>
+      <h2>Turn a spare phone into extra gauges.</h2>
       <p class="lead" style="margin: 0">Full-screen dials, bars, numbers and graphs on a black background that looks great on OLED. Swipe between pages, flip it for a windshield HUD, and have it start up by itself when your phone connects to the car's Bluetooth.</p>
     </div>
     <div class="wide"><img src="img/20-drive-mode-landscape-kline.webp" width="1146" height="533" loading="lazy" decoding="async" alt="Landscape dashboard mode with dials for RPM, speed and boost and digital readouts"></div>
@@ -190,8 +190,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
 </section>
 
 <section id="features" class="wrap" style="padding-top: 96px; padding-bottom: 40px">
-  <h2 style="margin-bottom: 12px">All the depth, none of the mess.</h2>
-  <p class="lead">Everything you'd want from a serious OBD app, plus a few things you might not expect.</p>
+  <h2 style="margin-bottom: 12px">What it does</h2>
+  <p class="lead">If you've used Torque Pro, most of this will feel familiar. Some of it goes further.</p>
   <div class="grid">
     <div class="card"><h3>Live data &amp; graphs</h3><p>Every sensor your car reports, each with a graph of the last minute. Pin the ones you watch to the top and hide the rest. On CAN cars it grabs up to six values at once, so the gauges stay smooth.</p></div>
     <div class="card"><h3>Calculated values</h3><p>Boost, fuel economy, fuel flow, AFR, power, torque and how far you can go on what's left in the tank. No MAF sensor? It works out airflow from manifold pressure.</p></div>
@@ -216,12 +216,12 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
 <section id="diagnostics" class="wrap section split">
   <div>
     <div class="eyebrow amber">DIAGNOSTICS</div>
-    <h2 style="margin-bottom: 18px">Find out why the light is on, not just that it's on.</h2>
+    <h2 style="margin-bottom: 18px">Check engine light on? Start here.</h2>
     <div class="points">
-      <p><strong>More than just the engine.</strong> It scans ABS, airbag, body, transmission and cluster modules over UDS and KWP2000, and you can clear codes one module at a time.</p>
-      <p><strong>The numbers behind readiness.</strong> Mode 06 test results with their pass limits, including misfire counts for each cylinder, and Mode 05 O2 sensor tests on older cars.</p>
-      <p><strong>The full picture.</strong> Stored, pending and permanent codes, freeze frame, readiness, VIN, calibration checksums and how often each monitor has run.</p>
-      <p><strong>Trucks too.</strong> It finds J1939 heavy-duty trucks on its own and shows their live data and fault codes in plain English.</p>
+      <p><strong>Other modules.</strong> It scans ABS, airbag, body, transmission and cluster modules over UDS and KWP2000, and you can clear codes one module at a time.</p>
+      <p><strong>Mode 06 and Mode 05.</strong> Mode 06 test results with their pass limits, including misfire counts for each cylinder, and Mode 05 O2 sensor tests on older cars.</p>
+      <p><strong>Codes and freeze frame.</strong> Stored, pending and permanent codes, freeze frame, readiness, VIN, calibration checksums and how often each monitor has run.</p>
+      <p><strong>Heavy trucks.</strong> It finds J1939 heavy-duty trucks on its own and shows their live data and fault codes in plain English.</p>
     </div>
   </div>
   <div class="phones">
@@ -232,8 +232,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
 
 <section id="adapters" class="band">
   <div class="wrap section">
-    <h2 style="margin-bottom: 12px">Works with the adapter you already have.</h2>
-    <p class="lead" style="max-width: 760px">Cheap clones are where most OBD apps fall apart. Redline works around their quirks and only uses the faster tricks when your adapter and car can keep up.</p>
+    <h2 style="margin-bottom: 12px">Cheap adapters are fine.</h2>
+    <p class="lead" style="max-width: 760px">Plenty of OBD apps choke on $10 clones. Redline works around their quirks, and only switches on the faster modes when your adapter and car can handle them.</p>
     <div class="grid wide-cells">
       <div class="card"><h3>Bluetooth Classic</h3><p>If a clone won't take a normal connection, Redline tries the two fallbacks that cheap adapters usually need.</p></div>
       <div class="card"><h3>Bluetooth LE</h3><p>Knows how Vgate, vLinker, Veepeak, HM-10 clones and Nordic UART bridges are set up, and figures out anything else on its own.</p></div>
@@ -248,9 +248,9 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space
 <section id="open-source" class="wrap section split" style="align-items: flex-start; gap: 48px">
   <div>
     <div class="eyebrow">OPEN SOURCE</div>
-    <h2 style="margin-bottom: 18px">Read it, fork it, make it yours.</h2>
+    <h2 style="margin-bottom: 18px">Free and open source</h2>
     <p class="body">Redline is written in Kotlin with Jetpack Compose and licensed under GPL-3.0. The OBD core is plain Kotlin, and it's tested against the simulator on every build. The <a href="https://github.com/lionblaze55/redline/wiki">wiki</a> covers every feature and how the code fits together.</p>
-    <p class="body" style="margin-bottom: 24px">No accounts, no ads, no tracking. Your data stays on your phone unless you choose to send it to your own server.</p>
+    <p class="body" style="margin-bottom: 24px">There's no account to sign up for and there are no ads. Your data stays on your phone unless you send it to your own server.</p>
     <div class="row" style="gap: 10px"><span class="chip">Kotlin</span><span class="chip">Jetpack Compose</span><span class="chip">Android 7.0+</span><span class="chip">GPL-3.0</span><span class="chip">No Play Services</span></div>
   </div>
   <div>
