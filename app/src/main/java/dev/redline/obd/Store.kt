@@ -81,6 +81,8 @@ class Store(private val context: Context) {
             putString("uploadUrl", s.uploadUrl)
             putInt("uploadInterval", s.uploadIntervalS)
             putString("widgetKeys", s.widgetKeys.joinToString(","))
+            putString("pinnedSensors", s.pinnedSensors.joinToString(","))
+            putString("hiddenSensors", s.hiddenSensors.joinToString(","))
         }.apply()
     }
 
@@ -125,6 +127,8 @@ class Store(private val context: Context) {
             uploadUrl = prefs.getString("uploadUrl", "") ?: "",
             uploadIntervalS = prefs.getInt("uploadInterval", d.uploadIntervalS),
             widgetKeys = prefs.getString("widgetKeys", null)?.split(',')?.filter { it.isNotBlank() } ?: d.widgetKeys,
+            pinnedSensors = prefs.getString("pinnedSensors", "")!!.split(',').filter { it.isNotBlank() },
+            hiddenSensors = prefs.getString("hiddenSensors", "")!!.split(',').filter { it.isNotBlank() }.toSet(),
         )
     }
 

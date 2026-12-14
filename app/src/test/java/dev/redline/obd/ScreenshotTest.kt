@@ -133,6 +133,10 @@ class ScreenshotTest {
         shot("01-dashboard")
         screen = Screen.Root(Tab.DASH, theme = ThemeMode.LIGHT); pump(1_500); shot("02-dashboard-light")
         screen = Screen.Root(Tab.LIVE); pump(6_000); shot("03-live")
+        // Pinned and hidden sensors (not published to the site; for checking the layout).
+        app.store.update { it.copy(pinnedSensors = listOf("01.05", "01.0B"), hiddenSensors = setOf("01.0F", "01.11", "01.04")) }
+        pump(3_000); shot("03b-live-pinned")
+        app.store.update { it.copy(pinnedSensors = emptyList(), hiddenSensors = emptySet()) }
         screen = Screen.Root(Tab.DIAG); pump(4_000); shot("04-diagnose")
         screen = Screen.Diag; pump(25_000); shot("05-modules-and-tests")
         screen = Screen.Root(Tab.MORE); pump(800); shot("07-more")

@@ -51,6 +51,7 @@ You'll need Android 7.0 or newer. Don't have an adapter yet? The app has a built
 
 ### Recording
 - Each drive shows its climbs and grades and how much fuel it should have taken, so you can tell a hilly route from a car that's using too much.
+- Pin the sensors you watch to the top of Live data and hide the ones you never read.
 - Every drive gets logged with its GPS route. Scrub through the graphs, see the route coloured by any sensor, play it back on the dashboard, or export it as CSV.
 - Performance timers: 0–60 and 0–100, quarter mile with the usual splits and trap speeds, 60–0 braking, a road dyno for power and torque curves, and a G-meter.
 

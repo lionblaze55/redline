@@ -87,6 +87,10 @@ data class AppSettings(
     val uploadIntervalS: Int = 5,
     // Metric keys shown on the home-screen widget (RPM, speed, coolant by default).
     val widgetKeys: List<String> = listOf("01.0C", "01.0D", "01.05"),
+    // Live data list: sensors pinned to the top (in the order pinned) and sensors hidden from the list.
+    // Hidden sensors aren't polled by the Live data tab; dashboards and the widget are unaffected.
+    val pinnedSensors: List<String> = emptyList(),
+    val hiddenSensors: Set<String> = emptySet(),
 )
 
 /**

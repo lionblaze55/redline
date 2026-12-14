@@ -11,9 +11,20 @@ Only values your car actually supports are listed. When it connects, each ECU re
 - **Tap a row** to expand it: a larger graph of the last 60 seconds, with the minimum and maximum over that window.
 - **Add to dashboard** (in the expanded row) puts the sensor on your first dashboard page.
 
+## Pinning and hiding sensors
+
+**Long-press** a sensor, or use the buttons in its expanded row:
+
+- **Pin to top** moves it into a **Pinned** group above everything else, in the order you pinned them. Long-press again to unpin.
+- **Hide** moves it into a collapsed **Hidden** group at the bottom of the list. Tap **Hidden** to open it, then **Show** on a sensor, or **Show all**, to bring sensors back.
+
+Hidden sensors aren't requested from the car while you're on this tab, so the rest refresh faster. That helps most on K-line and J1850 cars, which read one sensor at a time. Hiding only affects the Live data list. A hidden sensor still works on dashboards, in alerts and on the widget.
+
+Pins and hides are saved, so they stay the same after reconnecting or restarting the app. Hiding a pinned sensor unpins it.
+
 ## Why it's slower than a dashboard
 
-While this tab is open, every listed sensor is requested from the car in turn. Even with up to six PIDs per request on CAN cars, fifty sensors take longer than six. K-line and J1850 cars answer one PID at a time and much more slowly, so the list can take a few seconds to refresh completely. For fast updates of the values you care about, put them on a [dashboard](Dashboards.md) page.
+While this tab is open, every listed sensor is requested from the car in turn. Even with up to six PIDs per request on CAN cars, fifty sensors take longer than six. K-line and J1850 cars answer one PID at a time and much more slowly, so the list can take a few seconds to refresh completely. For fast updates of the values you care about, put them on a [dashboard](Dashboards.md) page, or [hide](#pinning-and-hiding-sensors) the ones you never look at.
 
 ## What the values mean
 
