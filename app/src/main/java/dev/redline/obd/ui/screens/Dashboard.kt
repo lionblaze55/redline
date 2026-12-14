@@ -2,7 +2,8 @@
  * Dashboard tab, the tile editor, and full-screen dashboard mode.
  *
  * Pages of tiles in a grid (two columns, four in landscape). Tap the pencil to edit: tap a tile to change it, "+ Page"
- * to add a page, tap the current page's chip to rename it. Long-pressing a tile edits it without
+ * to add a page, tap the current page's chip to rename it. In edit mode each tile also has a bar with
+ * arrows to move it and an ✕ to remove it (with Undo). Long-pressing a tile edits it without
  * entering edit mode. Only the visible page is subscribed, so the car is polled only for what's
  * on screen.
  */
@@ -42,6 +43,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -135,6 +138,9 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
     val fmt = remember(settings) { UnitFormatter(settings) }
     var pageIdx by rememberSaveable { mutableIntStateOf(0) }
     var editing by rememberSaveable { mutableStateOf(false) }
+    // The last tile removed with ✕, so it can be put back: page index, position, tile.
+    var removed by remember { mutableStateOf<Triple<Int, Int, Tile>?>(null) }
+    LaunchedEffect(editing) { if (!editing) removed = null }
     var editTile by remember { mutableStateOf<Pair<Int, Tile?>?>(null) } // page index, tile (null = new)
     var renamePage by remember { mutableStateOf<Int?>(null) }
     var confirmTripReset by remember { mutableStateOf(false) }
@@ -186,7 +192,7 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            itemsIndexed(page.tiles, key = { _, t -> t.id }, span = { _, t -> GridItemSpan(if (t.wide) minOf(2, cols) else 1) }) { _, t ->
+            itemsIndexed(page.tiles, key = { _, t -> t.id }, span = { _, t -> GridItemSpan(if (t.wide) minOf(2, cols) else 1) }) { i, t ->
                 val model = rememberModel(app, t, values, fmt)
                 Box(Modifier.aspectRatio(if (t.wide) 2.1f else 1f)) {
                     if (model != null) GaugeTile(
@@ -194,11 +200,22 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
                         onClick = { if (editing) editTile = pageIdx to t },
                         onLongClick = { editTile = pageIdx to t },
                     )
-                    if (editing) Box(
-                        Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Filled.Edit, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+                    if (editing) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Filled.Edit, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+                        TileEditBar(
+                            canMoveBack = i > 0, canMoveOn = i < page.tiles.size - 1,
+                            onMove = { dir -> app.store.setPages(moveTile(pages, pageIdx, t.id, dir)) },
+                            onRemove = {
+                                removed = Triple(pageIdx, i, t)
+                                app.store.setPages(pages.mapIndexed { pi, p -> if (pi == pageIdx) p.copy(tiles = p.tiles.filter { it.id != t.id }) else p })
+                            },
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
+                        )
+                    }
                 }
             }
             if (editing || page.tiles.isEmpty()) item {
@@ -217,6 +234,15 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.Center) {
                     if (editing) {
+                        removed?.let { (pi, idx, t) ->
+                            TextButton(onClick = {
+                                val cur = app.store.pages.value
+                                if (pi < cur.size) app.store.setPages(cur.mapIndexed { j, p ->
+                                    if (j == pi) p.copy(tiles = p.tiles.toMutableList().apply { add(idx.coerceAtMost(size), t) }) else p
+                                })
+                                removed = null
+                            }) { Text("Undo remove") }
+                        }
                         TextButton(onClick = { renamePage = pageIdx }) { Text("Rename page") }
                         if (pages.size > 1) TextButton(onClick = {
                             app.store.setPages(pages.filterIndexed { i, _ -> i != pageIdx }); pageIdx = 0
@@ -249,13 +275,7 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
                 app.store.setPages(pages.mapIndexed { i, x -> if (i == pi) x.copy(tiles = p.tiles.filter { it.id != tile.id }) else x })
                 editTile = null
             }),
-            onMove = if (tile == null) null else ({ dir ->
-                val p = pages[pi]
-                val idx = p.tiles.indexOfFirst { it.id == tile.id }
-                val to = (idx + dir).coerceIn(0, p.tiles.size - 1)
-                val list = p.tiles.toMutableList().apply { add(to, removeAt(idx)) }
-                app.store.setPages(pages.mapIndexed { i, x -> if (i == pi) x.copy(tiles = list) else x })
-            }),
+            onMove = if (tile == null) null else ({ dir -> app.store.setPages(moveTile(pages, pi, tile.id, dir)) }),
         )
     }
     renamePage?.let { pi ->
@@ -503,4 +523,32 @@ private fun DrivePage(app: RedlineApp, page: DashPage, values: Map<String, Doubl
             }
         }
     }
+}
+
+/** Edit-mode controls along the bottom of a tile: move earlier, remove, move later. */
+@Composable
+private fun TileEditBar(
+    canMoveBack: Boolean, canMoveOn: Boolean, onMove: (Int) -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier,
+) {
+    val bg = MaterialTheme.colorScheme.surfaceVariant
+    Row(modifier.clip(RoundedCornerShape(50)).background(bg), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { onMove(-1) }, enabled = canMoveBack, modifier = Modifier.size(36.dp)) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Move earlier", Modifier.size(20.dp))
+        }
+        IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
+            Icon(Icons.Filled.Close, "Remove gauge", Modifier.size(18.dp), tint = LocalGauge.current.alarm)
+        }
+        IconButton(onClick = { onMove(1) }, enabled = canMoveOn, modifier = Modifier.size(36.dp)) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Move later", Modifier.size(20.dp))
+        }
+    }
+}
+
+private fun moveTile(pages: List<DashPage>, pi: Int, id: String, dir: Int): List<DashPage> {
+    val p = pages[pi]
+    val idx = p.tiles.indexOfFirst { it.id == id }
+    if (idx < 0) return pages
+    val to = (idx + dir).coerceIn(0, p.tiles.size - 1)
+    val list = p.tiles.toMutableList().apply { add(to, removeAt(idx)) }
+    return pages.mapIndexed { i, x -> if (i == pi) x.copy(tiles = list) else x }
 }

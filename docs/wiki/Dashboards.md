@@ -30,6 +30,7 @@ These colours are only visual. For a sound or spoken warning, add an [alert](Ale
 Tap the pencil icon to enter edit mode:
 
 - **Tap a gauge** to edit it: change the sensor (searchable; sensors your car doesn't report are marked), the style, square or wide, and the thresholds. **Move earlier** and **Later** reorder it; **Remove** deletes it.
+- **The bar along the bottom of each gauge** has arrows to move it earlier or later and an **✕** to remove it. **Undo remove** at the bottom of the page puts the last one back.
 - **Add gauge** appears at the end of the page.
 - **+ Page** adds a page. Tap the current page's chip to rename it.
 - **Rename page**, **Delete page** and **Reset layout** are at the bottom. Reset puts back the three default pages.

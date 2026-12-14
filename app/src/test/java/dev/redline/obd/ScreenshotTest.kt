@@ -8,6 +8,7 @@
  */
 package dev.redline.obd
 
+import androidx.compose.ui.test.onNodeWithContentDescription
 import android.graphics.Bitmap
 import android.os.Looper
 import androidx.activity.ComponentActivity
@@ -132,6 +133,10 @@ class ScreenshotTest {
         pump(14_000)
         shot("01-dashboard")
         screen = Screen.Root(Tab.DASH, theme = ThemeMode.LIGHT); pump(1_500); shot("02-dashboard-light")
+        // Edit mode (for checking the layout; not published).
+        screen = Screen.Root(Tab.DASH); pump(800)
+        rule.onNodeWithContentDescription("Edit layout").performClick(); pump(1_200); shot("02b-dashboard-edit")
+        rule.onNodeWithContentDescription("Done").performClick(); pump(800)
         screen = Screen.Root(Tab.LIVE); pump(6_000); shot("03-live")
         // Pinned and hidden sensors (not published to the site; for checking the layout).
         app.store.update { it.copy(pinnedSensors = listOf("01.05", "01.0B"), hiddenSensors = setOf("01.0F", "01.11", "01.04")) }

@@ -7,6 +7,7 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 ## [0.4.1] - 2026-12-14
 
 ### Added
+- Quicker dashboard editing: in edit mode each gauge has arrows to move it and an ✕ to remove it, with **Undo remove** at the bottom of the page.
 - Pin and hide sensors in Live data. Long-press a sensor (or use the buttons in its expanded row) to pin it to a group at the top or hide it. Hidden sensors sit in a collapsed group at the bottom and aren't polled while the tab is open, so the rest update faster. Pins and hides are saved.
 
 ## [0.4.0] - 2026-12-13
