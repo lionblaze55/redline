@@ -22,6 +22,14 @@ Redline works with adapters that speak the ELM327 command set. That covers nearl
 
 If yours isn't listed, try it anyway. Redline recognises the common BLE layouts by their service IDs and otherwise looks for any service with a matching pair of characteristics, so most unknown BLE adapters work too.
 
+## Scan tools that won't work
+
+Some Bluetooth dongles are really the wireless half of a brand's own scan tool and only talk to that brand's app. **XTOOL** (Anyscan A30M, A30, D-series), **Launch** (ThinkDiag, Golo, X431 dongles), **Autel** (MaxiAP), **ThinkCar** and the **OBDeleven 3** all fall into this group, as do most "bidirectional" or "all-system" dongles sold with a subscription app. They use their own protocols and don't answer ELM327 commands, so Redline can't use them, and neither can Torque Pro, Car Scanner or OBD Fusion.
+
+If you try one, Redline connects over Bluetooth and then reports that the adapter isn't answering. Nothing is sent to the car.
+
+These tools are still worth keeping. Service resets, actuator tests and coding on body modules are things generic OBD-II can't do. Use the scan tool's own app for that work, and a cheap ELM327 adapter for Redline's logging, dashboards and drive analysis.
+
 ## About clones
 
 Most cheap adapters are clones of the ELM327. They report a version (usually v1.5 or v2.1) that the real ELM327 never had, and they vary a lot in quality. Redline spots them and adjusts:

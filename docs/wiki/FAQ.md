@@ -12,6 +12,9 @@ If your car has an OBD-II port (US cars from 1996, EU petrol from 2001, EU diese
 **Which adapter should I buy?**
 See [Choosing an adapter](Choosing-an-Adapter.md#what-to-buy). In short: an OBDLink or vLinker if you want speed and the CAN bus monitor; a decent clone such as the Vgate iCar 2 for basic use.
 
+**Will it work with my XTOOL / Launch / Autel scanner?**
+No. Those dongles only talk to their own app and don't speak ELM327. See [Scan tools that won't work](Choosing-an-Adapter.md#scan-tools-that-wont-work).
+
 **Can it damage my car?**
 Reading data can't. Clearing codes erases the codes, freeze frame and readiness, which is harmless but means the car must complete its self-tests again before an emissions inspection. Redline doesn't write ECU settings, run actuator tests or reprogram anything.
 

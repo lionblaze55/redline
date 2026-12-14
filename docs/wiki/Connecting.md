@@ -58,7 +58,7 @@ The failure message usually says what to check. The common ones:
 | Message | What to do |
 |---|---|
 | Couldn't open a Bluetooth connection to ... | Check the adapter is plugged in and paired, and the ignition is on. Unplug the adapter for 10 seconds to reset it. |
-| The adapter isn't answering | The adapter is asleep or stuck. Unplug it for 10 seconds. |
+| The adapter isn't answering | The adapter is asleep or stuck: unplug it for 10 seconds. Or it's a brand scan tool that doesn't speak ELM327 (see [Choosing an adapter](Choosing-an-Adapter.md#scan-tools-that-wont-work)). |
 | The adapter works but the car didn't answer | Turn the ignition on, or start the engine. Check the adapter is pushed fully into the port. |
 | Couldn't reach 192.168.0.10:35000 | Join the adapter's Wi-Fi network first. Turn off mobile data if Android keeps leaving the network. |
 | Bluetooth is off | Turn Bluetooth on. |

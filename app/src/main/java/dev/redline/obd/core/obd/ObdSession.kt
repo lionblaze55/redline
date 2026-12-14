@@ -133,7 +133,8 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
 
         val version = tryCmd("ATI")?.lines()?.lastOrNull { it.isNotBlank() }?.trim()
             ?: reset?.lines()?.lastOrNull { it.contains("ELM", true) || it.contains("STN", true) }
-            ?: throw ObdException("The adapter isn't answering. It may be asleep: unplug it for 10 seconds and try again.")
+            ?: throw ObdException("The adapter isn't answering. It may be asleep: unplug it for 10 seconds and try again. " +
+                "Scan tools that only work with their own app (XTOOL, Launch, Autel, ThinkCar and similar) don't speak ELM327 and can't be used.")
         val description = tryCmd("AT@1")?.takeIf { !it.contains("?") }?.trim()
         val stn = tryCmd("STI")?.takeIf { !it.contains("?") && it.isNotBlank() }?.trim()
         log("Adapter: $version${stn?.let { " / $it" } ?: ""}${description?.let { " / $it" } ?: ""}")

@@ -13,6 +13,7 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 - Rolling resistance is now editable in the vehicle profile.
 
 ### Changed
+- When an adapter doesn't answer ELM327 commands, the error now mentions that brand scan tools (XTOOL, Launch, Autel, ThinkCar) only work with their own app.
 - The road dyno corrects for slope using the live road grade, so pulls no longer need a flat road. The result says which slope it corrected for.
 
 ## [0.3.0] - 2026-12-13

@@ -12,7 +12,7 @@
 - Make sure no other app (or another phone) is connected to it. Only one connection is allowed at a time.
 - Remove the pairing in Android settings and pair again.
 
-**"The adapter isn't answering".** The adapter connected but didn't respond to commands. Unplug it for 10 seconds. If it keeps happening, turn on **Slow adapter mode**.
+**"The adapter isn't answering".** The adapter connected but didn't respond to commands. Unplug it for 10 seconds. If it keeps happening, turn on **Slow adapter mode**. If it's a brand scan tool such as an XTOOL, Launch or Autel dongle, it doesn't speak ELM327 at all; see [Scan tools that won't work](Choosing-an-Adapter.md#scan-tools-that-wont-work).
 
 **Wi-Fi: "Couldn't reach ..."** Join the adapter's Wi-Fi network in Android settings first. Android may switch back to mobile data because the adapter's network has no internet; turn mobile data off while using the adapter, or tell Android to stay connected when it asks.
 

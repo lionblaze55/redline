@@ -19,7 +19,7 @@ Redline is an OBD-II app for Android. Plug a cheap adapter into your car and you
   <img src="docs/screenshots/05-modules-and-tests.webp" width="200" alt="All-module scan">
   <img src="docs/screenshots/10-can-monitor.webp" width="200" alt="CAN bus monitor">
   <img src="docs/screenshots/19-performance-quarter.webp" width="200" alt="Quarter mile timer">
-  <img src="docs/screenshots/21-j1939-dashboard.webp" width="200" alt="J1939 truck">
+  <img src="docs/screenshots/17-terrain.webp" width="200" alt="Climb and expected fuel per drive">
 </p>
 
 **[Website](https://lionblaze55.github.io/redline/) · [Docs](https://github.com/lionblaze55/redline/wiki) · [⬇ Download the latest APK](https://github.com/lionblaze55/redline/releases/latest/download/redline.apk)** · [All releases](https://github.com/lionblaze55/redline/releases) · [Support on Ko-fi](https://ko-fi.com/lionblaze55)
