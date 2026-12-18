@@ -1,19 +1,23 @@
 name: Release
 
-# Publishes a GitHub release with the APK for the versionName in app/build.gradle.kts.
-# Runs when that file (or this workflow) changes on main, when a v* tag is pushed,
-# or by hand from the Actions tab. A version that already has a release is skipped.
+# Publishes a release whenever versionName in app/build.gradle.kts changes on main, IF the release
+# signing key is stored in the repository secrets. Without them it skips quietly: releases are then
+# published from a signed build pushed to the apk-drop branch (tools/drop-release.sh and
+# tools/publish-apk.yml). A version that already has a release is never published twice.
+# See docs/wiki/Releasing.md.
 on:
   push:
     branches: [main]
-    paths:
-      - app/build.gradle.kts
-      - .github/workflows/release.yml
-    tags: ["v*"]
+    paths: [app/build.gradle.kts]
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -28,58 +32,64 @@ jobs:
         id: version
         run: |
           v=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
-          echo "tag=v$v" >> "$GITHUB_OUTPUT"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
           if gh release view "v$v" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "Release v$v already exists; nothing to do."
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "v$v is already released; nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          elif [ -z "$KEYSTORE_B64" ]; then
+            # A debug-signed release wouldn't install over earlier versions, so don't publish one.
+            echo "::notice::No signing secrets; v$v will be released from the apk-drop branch. See docs/wiki/Releasing.md."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
 
       - uses: actions/setup-java@v5
-        if: steps.version.outputs.exists == 'false'
+        if: steps.version.outputs.skip != 'true'
         with:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-        if: steps.version.outputs.exists == 'false'
+        if: steps.version.outputs.skip != 'true'
 
-      # Optional: a permanent signing key, so new versions install over old ones.
-      # Add repository secrets SIGNING_KEYSTORE_BASE64, SIGNING_STORE_PASSWORD,
-      # SIGNING_KEY_ALIAS and SIGNING_KEY_PASSWORD. Without them the APK is debug-signed.
-      - name: Decode signing key
-        if: steps.version.outputs.exists == 'false' && env.KEYSTORE_B64 != ''
-        run: |
-          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-          echo "REDLINE_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-
-      - name: Test and build
-        if: steps.version.outputs.exists == 'false'
+      - name: Test and build signed APK
+        if: steps.version.outputs.skip != 'true'
         env:
           REDLINE_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           REDLINE_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           REDLINE_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          export REDLINE_KEYSTORE="$RUNNER_TEMP/release.jks"
           chmod +x gradlew
           ./gradlew :app:testDebugUnitTest :app:assembleRelease
+          rm -f "$RUNNER_TEMP/release.jks"
           cp app/build/outputs/apk/release/app-release.apk redline.apk
+          sha256sum redline.apk > redline.apk.sha256
 
       - name: Release notes from CHANGELOG.md
-        if: steps.version.outputs.exists == 'false'
+        if: steps.version.outputs.skip != 'true'
         run: |
-          v="${{ steps.version.outputs.tag }}"; v="${v#v}"
-          # The "## [x.y.z]" section of the changelog, without its heading; empty if there isn't one.
+          v=${{ steps.version.outputs.version }}
           awk -v ver="$v" '$0 ~ "^## \\[" ver "\\]" {on=1; next} on && /^## / {exit} on' CHANGELOG.md > notes.md || true
-          printf '\n**Download:** `redline.apk` below. Android 7.0 or newer. No adapter yet? Open the app and connect to the built-in simulator.\n\nEnjoying Redline? [Support it on Ko-fi](https://ko-fi.com/lionblaze55)\n' >> notes.md
+          if [ ! -s notes.md ]; then echo "See CHANGELOG.md." > notes.md; fi
+          {
+            echo
+            echo "**Install:** download \`redline.apk\` on your phone and open it. Android 7.0 or newer. Updates install over earlier versions."
+            echo
+            echo "No adapter yet? Open the app and connect to the built-in simulator."
+            echo
+            echo "SHA-256: \`$(cut -d' ' -f1 redline.apk.sha256)\`"
+            echo
+            echo "Enjoying Redline? [Support it on Ko-fi](https://ko-fi.com/lionblaze55)"
+          } >> notes.md
           cat notes.md
 
       - name: Publish release
-        if: steps.version.outputs.exists == 'false'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: Redline ${{ steps.version.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          files: redline.apk
-          make_latest: true
-          body_path: notes.md
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          v=${{ steps.version.outputs.version }}
+          gh release create "v$v" redline.apk redline.apk.sha256 \
+            --title "Redline $v" --notes-file notes.md --target "$GITHUB_SHA" --latest
+
+      - name: Update the website
+        if: steps.version.outputs.skip != 'true'
+        run: gh workflow run pages.yml --ref main

@@ -2,15 +2,12 @@ name: Website
 
 # Builds the site with tools/build_site.py (screenshots from docs/screenshots, version from
 # app/build.gradle.kts, APK size from the latest release) and publishes it to the gh-pages
-# branch, which GitHub Pages serves. Runs when the site or screenshots change, and after
-# every successful release so the version and download size stay current.
+# branch, which GitHub Pages serves. Runs when the site or screenshots change, and is started
+# by the release workflows after every release so the version and download size stay current.
 on:
   push:
     branches: [main]
     paths: ['site/**', 'docs/screenshots/**', 'tools/build_site.py', '.github/workflows/pages.yml']
-  workflow_run:
-    workflows: [Release]
-    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -22,7 +19,6 @@ concurrency:
 
 jobs:
   publish:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

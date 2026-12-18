@@ -12,12 +12,13 @@ android {
         applicationId = "dev.redline.obd"
         minSdk = 24
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.4.1"
+        versionCode = 9
+        versionName = "0.4.2"
     }
 
     signingConfigs {
-        // CI provides a permanent key through environment variables (see .github/workflows/release.yml).
+        // The release key comes from environment variables: tools/drop-release.sh, or the Release
+        // workflow when the key is in the repository secrets. See docs/wiki/Releasing.md.
         System.getenv("REDLINE_KEYSTORE")?.let { ks ->
             create("release") {
                 storeFile = file(ks)
@@ -33,7 +34,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Release key when CI provides one, otherwise the debug key so the APK still installs.
+            // Release key when one is provided, otherwise the debug key so a local build still installs.
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }

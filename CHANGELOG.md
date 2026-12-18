@@ -4,6 +4,13 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## [0.4.2] - 2026-12-18
+
+### Changed
+- Releases are signed with a permanent key, so from this version on, updates install over the previous version. Coming from 0.4.1 or earlier, uninstall the old version once first.
+- Each release now comes with a SHA-256 checksum for the APK.
+- Plainer headlines on the website.
+
 ## [0.4.1] - 2026-12-14
 
 ### Added
