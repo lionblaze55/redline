@@ -91,6 +91,10 @@ data class AppSettings(
     // Hidden sensors aren't polled by the Live data tab; dashboards and the widget are unaffected.
     val pinnedSensors: List<String> = emptyList(),
     val hiddenSensors: Set<String> = emptySet(),
+    // Updates: check GitHub for a newer release when the app opens, and whether to pop up about it.
+    // "Never show again" on the popup turns updatePopup off; only Settings › Updates turns it back on.
+    val checkUpdatesOnLaunch: Boolean = true,
+    val updatePopup: Boolean = true,
 )
 
 /**

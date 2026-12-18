@@ -28,7 +28,7 @@ Yes, **Clear codes** on the Diagnose tab. If the fault is still there, the light
 Your car doesn't report it as a standard PID. It may be available as a [custom PID](Custom-PIDs.md) or on the [CAN bus](CAN-Bus-and-DBC.md).
 
 **Is it on the Play Store or F-Droid?**
-Not yet. Install the APK from [GitHub releases](https://github.com/lionblaze55/redline/releases). Updates install over the top and keep your data.
+Not yet. Install the APK from [GitHub releases](https://github.com/lionblaze55/redline/releases). The app tells you when there's a new version (see [Settings › Updates](Settings-Reference.md#updates)), and updates install over the top and keep your data.
 
 **Can I use my Torque PID files?**
 Yes. **More › Custom PIDs › Import CSV** reads Torque-format CSV files. Equations work as they are; entries that reference other sensors or lookup tables are skipped.

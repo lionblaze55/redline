@@ -31,6 +31,7 @@ import java.io.File
  *  - [obd]: the ObdManager that owns the adapter connection and live values.
  *  - [sensors]: GPS and accelerometer, running while connected or while a screen needs them.
  *  - [alertPlayer]: tones and speech for alert rules.
+ *  - [updates]: checks GitHub for a newer release (on launch and from Settings › Updates).
  * Integrations (Tasker broadcast, HTTP upload, widget refresh) are started here too.
  *
  * Everything lives as long as the process, which the foreground [ObdService] keeps alive while
@@ -41,12 +42,14 @@ class RedlineApp : Application() {
     lateinit var obd: ObdManager; private set
     lateinit var sensors: PhoneSensors; private set
     lateinit var alertPlayer: AlertPlayer; private set
+    lateinit var updates: UpdateChecker; private set
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
         super.onCreate()
         instance = this
         store = Store(this)
+        updates = UpdateChecker(scope, runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "0")
         createChannel()
         obd = ObdManager(
             scope = scope,

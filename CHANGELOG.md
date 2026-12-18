@@ -6,6 +6,9 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## [0.4.2] - 2026-12-18
 
+### Added
+- Update checks. When the app opens it asks GitHub whether there's a newer release, and if there is, a popup shows what's changed with a **Download** button. **Never show updates again** turns the popup off for good; you can still check from **Settings › Updates**, and turn the popup back on there.
+
 ### Changed
 - Releases are signed with a permanent key, so from this version on, updates install over the previous version. Coming from 0.4.1 or earlier, uninstall the old version once first.
 - Each release now comes with a SHA-256 checksum for the APK.

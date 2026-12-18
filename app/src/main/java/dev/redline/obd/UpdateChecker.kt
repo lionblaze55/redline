@@ -1,0 +1,94 @@
+package dev.redline.obd
+
+import dev.redline.obd.core.update.ReleaseInfo
+import dev.redline.obd.core.update.UpdateInfo
+import dev.redline.obd.core.update.Updates
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Checks GitHub for a newer release of Redline. Asks the public releases API once when the app
+ * opens (if "Check for updates on launch" is on) and whenever the user taps "Check now" in
+ * Settings › Updates. Nothing is sent except the request itself; no account or token is used.
+ *
+ * The result is a [State] the UI watches: the popup in RedlineRoot and the Updates section in
+ * Settings both read it. Downloading is left to the browser via the release's APK link.
+ */
+class UpdateChecker(private val scope: CoroutineScope, private val installedVersion: String) {
+    sealed interface State {
+        data object Idle : State
+        data object Checking : State
+        data object UpToDate : State
+        data class Available(val info: UpdateInfo) : State
+        data class Failed(val message: String) : State
+    }
+
+    private val _state = MutableStateFlow<State>(State.Idle)
+    val state: StateFlow<State> = _state
+
+    /** Set once the launch popup has been answered, so it isn't shown again until the next launch. */
+    @Volatile var popupHandled = false
+    @Volatile private var launchChecked = false
+
+    val installed get() = installedVersion
+
+    /** False under Robolectric (screenshot tests), so tests never reach the network. */
+    val enabled = android.os.Build.FINGERPRINT != "robolectric"
+
+    /** For tests and previews: show a result without asking GitHub. */
+    internal fun setStateForTest(s: State) { _state.value = s }
+
+    /** The once-per-launch check. Later calls do nothing. */
+    fun checkOnLaunch() {
+        if (launchChecked) return
+        launchChecked = true
+        check()
+    }
+
+    fun check() {
+        if (_state.value == State.Checking) return
+        _state.value = State.Checking
+        scope.launch(Dispatchers.IO) {
+            _state.value = runCatching { fetch() }.fold(
+                onSuccess = { list -> Updates.newer(list, installedVersion)?.let { State.Available(it) } ?: State.UpToDate },
+                onFailure = { State.Failed(it.message ?: "Couldn't reach GitHub") },
+            )
+        }
+    }
+
+    private fun fetch(): List<ReleaseInfo> {
+        val c = URL(API).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 10_000; c.readTimeout = 15_000
+            c.setRequestProperty("Accept", "application/vnd.github+json")
+            c.setRequestProperty("User-Agent", "Redline/$installedVersion")
+            when (c.responseCode) {
+                200 -> {}
+                403, 429 -> error("GitHub is limiting requests; try again in a while")
+                else -> error("GitHub answered ${c.responseCode}")
+            }
+            val arr = JSONArray(c.inputStream.bufferedReader().use { it.readText() })
+            return (0 until arr.length()).map { arr.getJSONObject(it) }
+                .filter { !it.optBoolean("draft") && !it.optBoolean("prerelease") }
+                .map { o ->
+                    val assets = o.optJSONArray("assets")
+                    val apk = assets?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+                        ?.firstOrNull { it.optString("name").endsWith(".apk") }?.optString("browser_download_url")
+                    ReleaseInfo(o.optString("tag_name"), o.optString("body"), apk, o.optString("html_url"))
+                }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    companion object {
+        const val API = "https://api.github.com/repos/lionblaze55/redline/releases?per_page=20"
+        const val RELEASES_PAGE = "https://github.com/lionblaze55/redline/releases"
+    }
+}

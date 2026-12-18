@@ -219,6 +219,9 @@ private fun SettingsContent(app: RedlineApp) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
             }
         }
+
+        SectionLabel("Updates")
+        dev.redline.obd.ui.components.UpdateSettings(app)
         Spacer(Modifier.height(32.dp))
     }
 }

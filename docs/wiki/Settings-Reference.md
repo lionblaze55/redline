@@ -58,6 +58,16 @@ Dashboard mode is always black, whatever the theme.
 
 If you're having connection trouble, the usual order to try is: Slow adapter mode on, then Adaptive timing *Off*, then Batch PID requests off, then force the protocol.
 
+## Updates
+
+| Setting | What it does | Default |
+|---|---|---|
+| Check now | Asks GitHub for the latest release and shows the changelog of everything newer than your version, with a **Download** button | |
+| Check for updates on launch | Asks GitHub once each time the app opens | On |
+| Show a popup when an update is available | When the launch check finds a newer version, a popup shows what's new with **Download**, **Later** and **Never show updates again**. Choosing *Never show updates again* turns this off, and only this switch turns it back on | On |
+
+The check is a single request to GitHub's public releases page. Nothing about you or your car is sent. **Download** opens the APK link in your browser; open the downloaded file to install it over the current version.
+
 ## Elsewhere
 
 | Where | Setting | Default |

@@ -1,5 +1,6 @@
 package dev.redline.obd.ui
 
+import dev.redline.obd.ui.components.UpdatePopup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -88,7 +89,10 @@ fun RedlineRoot(
         wasConnected = c
     }
     LaunchedEffect(driveMode) { onImmersive(driveMode) }
+    // Look for a newer release once per launch (Settings › Updates can turn this off).
+    LaunchedEffect(Unit) { if (settings.checkUpdatesOnLaunch && app.updates.enabled) app.updates.checkOnLaunch() }
 
+    if (!driveMode) UpdatePopup(app)
     if (driveMode) {
         BackHandler { driveMode = false }
         DriveMode(app, onExit = { driveMode = false }, onConnect = { driveMode = false; showConnect = true })

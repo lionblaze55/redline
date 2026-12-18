@@ -8,6 +8,7 @@
  */
 package dev.redline.obd
 
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import android.graphics.Bitmap
 import android.os.Looper
@@ -166,6 +167,53 @@ class ScreenshotTest {
         val id = app.obd.sessions.list().firstOrNull()?.id
         screen = Screen.Root(Tab.LOGS); pump(1_500); shot("15-logs")
         if (id != null) { screen = Screen.Session(id); pump(2_500); shot("16-session") }
+    }
+
+    /** The update popup and the Settings › Updates section, with a made-up newer release. */
+    @Test fun updates() {
+        Assume.assumeTrue(screens())
+        val app = ApplicationProvider.getApplicationContext<RedlineApp>()
+        val info = dev.redline.obd.core.update.Updates.newer(listOf(
+            dev.redline.obd.core.update.ReleaseInfo("v0.5.0", "### Added\n- Something new on the dashboard.\n- **Faster** polling on K-line cars.\n\n### Fixed\n- A crash when the adapter drops mid-scan.\n\n**Install:** download", "https://example.com/redline.apk", "https://example.com"),
+            dev.redline.obd.core.update.ReleaseInfo("v0.4.3", "### Fixed\n- Units on the trip page.", null, ""),
+        ), "0.4.2")!!
+        app.updates.setStateForTest(UpdateChecker.State.Available(info))
+        app.updates.popupHandled = false
+        var settingsView by mutableStateOf(false)
+        rule.setContent {
+            RedlineTheme(ThemeMode.DARK) {
+                if (!settingsView) RedlineRoot(app, onImmersive = {}, initialTab = Tab.DASH)
+                else androidx.compose.foundation.layout.Column(
+                    androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF0B0D10)).statusBarsPadding()
+                        .padding(horizontal = 16.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())
+                ) { dev.redline.obd.ui.components.UpdateSettings(app) }
+            }
+        }
+        pump(1_500); shot("30-update-popup")
+        // The dialog draws in its own window; capture it from there and lay it over the screen.
+        run {
+            val root = rule.activity.window.decorView
+            val bmp = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            rule.runOnUiThread {
+                root.draw(canvas)
+                canvas.drawColor(0x99000000.toInt())
+                @Suppress("UNCHECKED_CAST")
+                val views = Class.forName("android.view.WindowManagerGlobal").let { c ->
+                    val g = c.getMethod("getInstance").invoke(null)
+                    (c.getDeclaredField("mViews").apply { isAccessible = true }.get(g) as List<android.view.View>)
+                }
+                views.filter { it !== root }.forEach { v ->
+                    val loc = IntArray(2); v.getLocationOnScreen(loc)
+                    canvas.save(); canvas.translate(((root.width - v.width) / 2).toFloat(), ((root.height - v.height) / 2).toFloat()); v.draw(canvas); canvas.restore()
+                }
+            }
+            File(out, "30-update-popup.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        rule.onNodeWithText("Later").performClick(); pump(500)
+        settingsView = true
+        pump(800); shot("31-update-settings")
+        app.updates.setStateForTest(UpdateChecker.State.Idle)
     }
 
     /** The drive viewer's terrain and fuel section, on a synthetic 25-minute hilly drive with a barometer. */

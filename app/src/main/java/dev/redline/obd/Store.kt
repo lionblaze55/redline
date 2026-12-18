@@ -83,6 +83,8 @@ class Store(private val context: Context) {
             putString("widgetKeys", s.widgetKeys.joinToString(","))
             putString("pinnedSensors", s.pinnedSensors.joinToString(","))
             putString("hiddenSensors", s.hiddenSensors.joinToString(","))
+            putBoolean("checkUpdatesOnLaunch", s.checkUpdatesOnLaunch)
+            putBoolean("updatePopup", s.updatePopup)
         }.apply()
     }
 
@@ -129,6 +131,8 @@ class Store(private val context: Context) {
             widgetKeys = prefs.getString("widgetKeys", null)?.split(',')?.filter { it.isNotBlank() } ?: d.widgetKeys,
             pinnedSensors = prefs.getString("pinnedSensors", "")!!.split(',').filter { it.isNotBlank() },
             hiddenSensors = prefs.getString("hiddenSensors", "")!!.split(',').filter { it.isNotBlank() }.toSet(),
+            checkUpdatesOnLaunch = prefs.getBoolean("checkUpdatesOnLaunch", d.checkUpdatesOnLaunch),
+            updatePopup = prefs.getBoolean("updatePopup", d.updatePopup),
         )
     }
 
