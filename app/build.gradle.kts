@@ -12,8 +12,8 @@ android {
         applicationId = "dev.redline.obd"
         minSdk = 24
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.5.2"
+        versionCode = 14
+        versionName = "0.5.3"
     }
 
     signingConfigs {

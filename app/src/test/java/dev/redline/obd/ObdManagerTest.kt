@@ -30,11 +30,13 @@ class ObdManagerTest {
     @get:Rule val tmp = TemporaryFolder()
 
     private lateinit var car: DemoTransport
+    /** Set to make every new connection fail, as when the adapter is asleep or unpowered. */
+    @Volatile private var adapterGone = false
 
     private fun run(record: Boolean, rules: List<AlertRule> = emptyList(), block: suspend (ObdManager) -> Unit) = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val m = ObdManager(
-            scope, { _, _ -> DemoTransport(legacyKLine = false, realisticTiming = false).also { car = it } },
+            scope, { _, _ -> if (adapterGone) throw java.io.IOException("adapter not found") else DemoTransport(legacyKLine = false, realisticTiming = false).also { car = it } },
             { AppSettings(recordSessions = record) }, { emptyList() }, SessionStore(tmp.root), alertRules = { rules },
         )
         try {
@@ -182,6 +184,22 @@ class ObdManagerTest {
         car.ignitionOn = true
         withTimeout(15_000) { m.recording.first { it } }
         assertTrue(m.recordingId != null && m.recordingId != first)
+    }
+
+    @Test fun `a lost adapter is retried until it comes back`() = run(record = false) { m ->
+        m.retryStepMs = 20; m.slowRetryMs = 200
+        m.subscribe("dash", setOf("01.0C"))
+        m.waitFor("01.0C")
+        adapterGone = true
+        car.close()
+        // Past the six quick tries it keeps going, more slowly, rather than giving up.
+        withTimeout(15_000) { m.state.first { it is ConnState.Connecting && it.step.startsWith("Waiting for the adapter") } }
+        delay(700)
+        assertTrue(m.state.value is ConnState.Connecting)
+        adapterGone = false
+        m.wake()
+        withTimeout(15_000) { m.state.first { it is ConnState.Connected } }
+        m.waitFor("01.0C")
     }
 
     private companion object { val TARGET = ConnectTarget.Demo(false, false) }

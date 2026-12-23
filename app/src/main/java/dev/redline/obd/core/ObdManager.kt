@@ -33,6 +33,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -45,6 +46,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -315,10 +317,22 @@ class ObdManager(
      * Connect to [target] and keep the connection alive.
      *
      * Runs in a loop: a successful connection stays inside [runConnection] until the link drops. If it
-     * drops after having worked at least once and auto-reconnect is on, we retry up to six times with
-     * a growing back-off (1.5 s, 3 s, 4.5 s ...). A connection that never worked is not retried:
-     * the user is probably pointing at the wrong adapter, so we show the error instead.
+     * drops after having worked at least once and auto-reconnect is on, we retry six times with a
+     * growing back-off (1.5 s, 3 s, 4.5 s ...), which covers an adapter rebooting while the engine
+     * cranks. After that the adapter has probably gone to sleep or lost power because the car is
+     * parked, so we let go of GPS and the foreground service and keep trying slowly: every
+     * [slowRetryMs] for the first twenty tries, then four times less often, until it answers or
+     * the user cancels. [wake] cuts the wait short, e.g. when the app is brought to the front.
+     * A connection that never worked is not retried: the user is probably pointing at the wrong
+     * adapter, so we show the error instead.
      */
+    @Volatile internal var slowRetryMs = 15_000L
+    @Volatile internal var retryStepMs = 1_500L
+    private val wakeSignal = Channel<Unit>(Channel.CONFLATED)
+
+    /** If we're waiting to retry a lost connection, try now. Called when the app comes to the front. */
+    fun wake() { wakeSignal.trySend(Unit) }
+
     fun connect(target: ConnectTarget) {
         stopReplay()
         disconnect(silent = true)
@@ -335,16 +349,28 @@ class ObdManager(
                 } catch (e: Exception) {
                     log("Connection error: ${e.message}", LogLine.Kind.ERROR)
                     cleanup()
-                    val canRetry = settings().autoReconnect && everConnected && attempt < 6 && !userDisconnect
+                    val canRetry = settings().autoReconnect && everConnected && !userDisconnect
                     if (!canRetry) {
                         _state.value = ConnState.Failed(target, e.message ?: "Connection failed")
                         onLinkChanged(false, target.label)
                         return@launch
                     }
                     attempt++
-                    _state.value = ConnState.Connecting(target, "Connection lost · retrying ($attempt)", reconnecting = true)
-                    // Cranking the engine browns out most adapters; give them time to boot.
-                    delay(1_500L * attempt)
+                    if (attempt <= 6) {
+                        _state.value = ConnState.Connecting(target, "Connection lost · retrying ($attempt)", reconnecting = true)
+                        // Cranking the engine browns out most adapters; give them time to boot.
+                        delay(retryStepMs * attempt)
+                    } else {
+                        if (attempt == 7) {
+                            log("Adapter not reachable (asleep or unpowered?). Trying again from time to time.")
+                            onLinkChanged(false, target.label)
+                        }
+                        val often = attempt <= 26
+                        _state.value = ConnState.Connecting(target,
+                            "Waiting for the adapter · trying again every ${if (often) "${slowRetryMs / 1000} s" else "${slowRetryMs * 4 / 60_000} min"}", reconnecting = true)
+                        while (wakeSignal.tryReceive().isSuccess) { /* drop a stale nudge */ }
+                        withTimeoutOrNull(if (often) slowRetryMs else slowRetryMs * 4) { wakeSignal.receive() }
+                    }
                 }
             }
         }

@@ -53,7 +53,7 @@ Dashboard mode is always black, whatever the theme.
 | Talk to the engine ECU directly | Physical addressing (7E0) instead of broadcasting to every ECU. Faster on CAN; turn off if some data is missing | On |
 | Fast responses | Tells the adapter how many replies to expect, so it doesn't wait out its timeout | On |
 | Slow adapter mode | Doubles every timeout. Helps with cheap clones and some BLE adapters | Off |
-| Reconnect automatically | Retries up to six times if a working link drops, e.g. while cranking | On |
+| Reconnect automatically | If a working link drops, retries six times quickly (e.g. while cranking), then keeps trying every 15 s, later every minute, until the adapter is back | On |
 | Extra init commands | AT commands sent after the standard setup, separated by semicolons, e.g. `ATSP6; ATCAF1` | Empty |
 
 If you're having connection trouble, the usual order to try is: Slow adapter mode on, then Adaptive timing *Off*, then Batch PID requests off, then force the protocol.

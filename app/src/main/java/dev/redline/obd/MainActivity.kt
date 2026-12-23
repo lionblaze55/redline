@@ -45,6 +45,11 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) maybeAutoConnect()
     }
 
+    override fun onStart() {
+        super.onStart()
+        app.obd.wake() // if Redline is waiting to retry a lost adapter, opening the app is a good moment
+    }
+
     /**
      * Auto-connect on a fresh launch (not on rotation). Skipped for Bluetooth targets until the permission
      * has been granted.

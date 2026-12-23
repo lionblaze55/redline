@@ -38,7 +38,9 @@ Typical connection times are 2–5 seconds on CAN cars and 10–20 seconds on K-
 
 ## Losing the connection
 
-Starting the engine briefly drops the voltage, which reboots most adapters. If a connection that was working drops and **Reconnect automatically** is on, Redline tries again up to six times, waiting a little longer each time (1.5 s, 3 s, 4.5 s...). The status shows *Connection lost · retrying*. Trip figures survive a reconnect.
+Starting the engine briefly drops the voltage, which reboots most adapters. If a connection that was working drops and **Reconnect automatically** is on, Redline tries again six times, waiting a little longer each time (1.5 s, 3 s, 4.5 s...). The status shows *Connection lost · retrying*. Trip figures survive a reconnect.
+
+If the adapter still isn't there, it has probably gone to sleep or lost power because the car is parked. Redline then stops GPS and its notification and keeps trying quietly: every 15 seconds for the first five minutes, then once a minute. The status shows *Waiting for the adapter*, and it connects by itself when the adapter wakes up. Opening the app makes it try straight away. **Cancel** on the connect sheet stops it. Android may stop a background app after a while, so for a car you get into hours later, **Connect on launch** or [starting with the car's Bluetooth](Automation-and-Integrations.md) are the dependable ways.
 
 A connection that never worked isn't retried, because that usually means the wrong adapter or the ignition is off.
 
