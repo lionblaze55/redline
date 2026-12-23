@@ -159,5 +159,30 @@ class ObdManagerTest {
         assertFalse(m.values.value.containsKey("calc.speederror"))
     }
 
+    @Test fun `a drive ends when the car is switched off and a new one starts when it comes back`() = run(record = true) { m ->
+        m.driveEndMs = 1_500
+        m.subscribe("dash", setOf("01.0C"))
+        m.waitFor("01.0C")
+        val first = m.recordingId!!
+        delay(15_500) // recordings shorter than 15 s aren't kept
+        // A short silence carries on in the same drive.
+        car.ignitionOn = false
+        withTimeout(10_000) { m.values.first { !it.containsKey("01.0C") } }
+        car.ignitionOn = true
+        m.waitFor("01.0C")
+        assertEquals(first, m.recordingId)
+        // A long one ends it, at the moment the car went quiet, with nothing recorded after that.
+        car.ignitionOn = false
+        val offAt = System.currentTimeMillis()
+        withTimeout(15_000) { m.recording.first { !it } }
+        val saved = m.sessions.list().single { it.id == first }
+        assertTrue("ends at switch-off: ${saved.durationS} s", saved.start + saved.durationS * 1000 <= offAt + 6_000)
+        assertEquals(null, m.recordingId)
+        // Switched on again, still connected: a new drive.
+        car.ignitionOn = true
+        withTimeout(15_000) { m.recording.first { it } }
+        assertTrue(m.recordingId != null && m.recordingId != first)
+    }
+
     private companion object { val TARGET = ConnectTarget.Demo(false, false) }
 }

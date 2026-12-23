@@ -120,13 +120,14 @@ class SessionStore(private val dir: File) {
 
         /**
          * Close the recording. Sessions under 15 seconds or with no data are deleted, so a quick
-         * connect/disconnect doesn't leave clutter.
+         * connect/disconnect doesn't leave clutter. [endMs] is when the drive ended, which is earlier
+         * than now when the car was switched off a while before the recording is closed.
          */
-        @Synchronized fun finish(): SessionSummary? {
+        @Synchronized fun finish(endMs: Long = System.currentTimeMillis()): SessionSummary? {
             if (closed) return null
             closed = true
             runCatching { writer.flush(); writer.close() }
-            val now = System.currentTimeMillis()
+            val now = endMs
             if (now - start < 15_000 || keys.isEmpty()) {
                 // Too short to be useful (a quick connect/disconnect); don't clutter the list.
                 data.delete(); File(dir, "$id.properties").delete(); return null

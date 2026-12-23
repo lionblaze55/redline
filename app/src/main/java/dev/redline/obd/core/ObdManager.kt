@@ -169,6 +169,15 @@ class ObdManager(
     private var transport: Transport? = null
     private var session: ObdSession? = null
     @Volatile private var recorder: SessionStore.Recorder? = null
+    // A drive ends when the car is switched off, not when the adapter is unplugged. When the car stops
+    // answering, recording is paused at once ([carOffSince] is when); if it stays silent for
+    // [driveEndMs] the drive is saved as ending then, and a new one starts when the car answers again.
+    // A shorter silence (a stall and restart, a flaky moment) carries on in the same drive.
+    @Volatile private var carOffSince = 0L
+    @Volatile internal var driveEndMs = 30_000L
+    private val liveRecorder get() = recorder.takeIf { carOffSince == 0L }
+    // What a new recording needs to be labelled, kept from when the connection came up.
+    private var recordingLabel: Triple<String, String, ConnectTarget>? = null
     // Set when the user asks to disconnect (or a new connect replaces this one). Every loop checks it
     // so we stop promptly and never auto-reconnect against the user's wishes.
     @Volatile private var userDisconnect = false
@@ -297,7 +306,7 @@ class ObdManager(
     /** Record-only values (GPS coordinates) that don't belong on gauges. */
     fun record(update: Map<String, Double>) {
         val t = System.currentTimeMillis()
-        recorder?.let { r -> update.forEach { (k, v) -> r.record(t, k, v) } }
+        liveRecorder?.let { r -> update.forEach { (k, v) -> r.record(t, k, v) } }
     }
 
     // ------------------------------------------------------------------ connection lifecycle
@@ -359,19 +368,41 @@ class ObdManager(
      * live readings. Trip figures are kept so a brief link loss doesn't reset the trip computer.
      */
     private fun cleanup() {
-        recorder?.let { r ->
-            r.distanceKm = tripDistance - recorderTripBase
-            r.fuelL = tripFuel - recorderFuelBase
-            r.finish()
-        }
-        recorder = null
-        _recording.value = false
+        finishRecording()
+        recordingLabel = null
         runCatching { transport?.close() }
         transport = null
         session = null
         tripped.clear()
         // Don't leave stale live readings on gauges; trip figures survive reconnects.
         _values.update { v -> v.filterKeys { it.startsWith("trip.") } }
+    }
+
+    /** Save the drive being recorded, if any. It ends when the car went quiet, if it has. */
+    @Synchronized private fun finishRecording() {
+        recorder?.let { r ->
+            r.distanceKm = tripDistance - recorderTripBase
+            r.fuelL = tripFuel - recorderFuelBase
+            if (carOffSince > 0) r.finish(carOffSince) else r.finish()
+        }
+        recorder = null
+        carOffSince = 0
+        _recording.value = false
+    }
+
+    /** Start recording a drive on the current connection. */
+    @Synchronized private fun startRecording() {
+        val (adapter, protocol, target) = recordingLabel ?: return
+        carOffSince = 0
+        recorder = sessions.startRecording().also {
+            it.adapter = adapter
+            it.protocol = protocol
+            it.vehicle = _vehicle.value?.vin ?: ""
+        }
+        recorderTripBase = tripDistance
+        recorderFuelBase = tripFuel
+        _recording.value = true
+        tagRecording(target)
     }
 
     // Trip counters at the moment the current recording started, so each log stores only its own
@@ -412,16 +443,8 @@ class ObdManager(
         onUp()
         onLinkChanged(true, target.label)
 
-        if (s.recordSessions) {
-            recorder = sessions.startRecording().also {
-                it.adapter = info.chipLabel + " · " + t.description
-                it.protocol = info.protocol.label
-            }
-            recorderTripBase = tripDistance
-            recorderFuelBase = tripFuel
-            _recording.value = true
-            tagRecording(target)
-        }
+        recordingLabel = Triple(info.chipLabel + " · " + t.description, info.protocol.label, target)
+        if (s.recordSessions) startRecording()
         runCatching { sess.readVehicleInfo() }.getOrNull()?.let {
             _vehicle.value = it
             recorder?.vehicle = it.vin ?: ""
@@ -444,6 +467,11 @@ class ObdManager(
     private suspend fun staleWatch() {
         while (currentCoroutineContext().isActive) {
             delay(1_000)
+            val off = carOffSince
+            if (off > 0 && recorder != null && System.currentTimeMillis() - off > driveEndMs) {
+                finishRecording()
+                log("The car has been off for ${driveEndMs / 1000} s: drive saved. A new one starts when it's switched on again.")
+            }
             if (!stalled && System.currentTimeMillis() - lastCarMs > staleMs) {
                 stalled = true
                 log("Nothing from the car for ${staleMs / 1000} s; gauges cleared until it answers")
@@ -479,9 +507,16 @@ class ObdManager(
             if (ok) {
                 lastCarMs = System.currentTimeMillis(); stalled = false
                 unanswered = 0
-                if (quiet) { quiet = false; log("The car is answering again") }
+                if (quiet) {
+                    quiet = false
+                    log("The car is answering again")
+                    // Back within the grace period: same drive. After it: the last one was saved, start another.
+                    if (recorder != null) carOffSince = 0
+                    else if (settings().recordSessions) { startRecording(); log("Recording a new drive") }
+                }
             } else if (++unanswered >= 3 && !quiet) {
                 quiet = true
+                if (recorder != null) carOffSince = System.currentTimeMillis()
                 stalled = true // already cleared and logged here; the watchdog needn't say it again
                 carWentQuiet()
             }
@@ -509,7 +544,9 @@ class ObdManager(
             } else {
                 val plan = plan(keys, sess.supported)
                 livePids = (plan.fast + plan.slow).toSet()
-                val pids = if (quiet) listOfNotNull(plan.fast.firstOrNull() ?: plan.slow.firstOrNull())
+                // While quiet, one sensor is asked for as a probe. Engine speed if nothing else is wanted,
+                // so a parked car with no gauges on screen is still noticed when it starts.
+                val pids = if (quiet) listOf(plan.fast.firstOrNull() ?: plan.slow.firstOrNull() ?: 0x0C)
                     else plan.fast + if (cycle % 8 == 0L) plan.slow else emptyList()
                 // Nothing to ask for (no gauges on screen): silence is expected, not a stall.
                 if (pids.isEmpty()) lastCarMs = now0
@@ -557,7 +594,8 @@ class ObdManager(
             cycle++
             // Idle slowly when nothing is on screen; otherwise go straight into the next cycle (the adapter
             // is the bottleneck).
-            delay(if (keys.isEmpty() || quiet) 250 else 5)
+            // Parked with the drive saved: ask only every few seconds, to go easy on both batteries.
+            delay(if (quiet && recorder == null && carOffSince == 0L) 3_000 else if (keys.isEmpty() || quiet) 250 else 5)
         }
     }
 
@@ -698,7 +736,7 @@ class ObdManager(
         if (update.isEmpty()) return
         for ((k, v) in update) {
             history(k).add(time, v.toFloat())
-            recorder?.record(time, k, v)
+            liveRecorder?.record(time, k, v)
         }
         if ("01.0D" in update) obdSpeedMs = time
         // publish() runs on the poll loop and on the main thread (phone sensors). update {} makes the
@@ -822,7 +860,7 @@ class ObdManager(
         for ((k, x) in out) {
             if (!x.isNaN() && !k.startsWith("trip.")) {
                 history(k).add(now, x.toFloat())
-                recorder?.record(now, k, x)
+                liveRecorder?.record(now, k, x)
             }
         }
         // Calculated values whose inputs have gone (sensor no longer polled, engine off) go too.

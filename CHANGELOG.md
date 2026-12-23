@@ -4,6 +4,10 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+### Changed
+- A drive now ends when the car is switched off, even if the adapter stays connected. Recording pauses the moment the car stops answering; after 30 seconds of silence the drive is saved, ending at switch-off. Starting the car again begins a new drive. A shorter silence, such as a stall and restart, carries on in the same drive.
+- While parked with the adapter still connected, Redline checks for the engine every few seconds instead of continuously.
+
 ## [0.5.2] - 2026-12-23
 
 ### Added
