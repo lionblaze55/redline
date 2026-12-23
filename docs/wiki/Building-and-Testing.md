@@ -73,3 +73,13 @@ CI runs it with `--check` and fails if the committed page is out of date.
 - **More › Adapter console** with **Log all adapter traffic** on shows every command and reply. **Share log** sends it anywhere.
 - `adb logcat` shows crashes; the app doesn't log OBD traffic to logcat.
 - When a user reports an adapter or car that misbehaves, ask for the shared log, then add its raw output as a `ParserTest` case before fixing the parser.
+
+## Updating the list of cars
+
+The car picker reads `app/src/main/assets/vehicles.bin`, built from the EPA's `vehicles.csv`. To add newer model years, download the current file from [fueleconomy.gov](https://www.fueleconomy.gov/feg/download.shtml) and run:
+
+```
+python3 tools/build_vehicle_db.py path/to/vehicles.csv
+```
+
+The script's header describes the columns. `core/data/VehicleDb.kt` reads the file and holds the estimates for weight, drag and tank size.

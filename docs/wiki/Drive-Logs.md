@@ -26,6 +26,10 @@ Tap a drive to open it.
 - **Export CSV** opens the share sheet with a spreadsheet-friendly file.
 - **Delete** removes the drive from the phone.
 
+## Deleting several drives
+
+In the list, tap **Select** or long-press a drive. Tap drives to tick them, or **All**, then **Delete**. The drive being recorded can't be selected.
+
 ## CSV export format
 
 The exported file has one row every 0.25 seconds and one column per sensor, in your display units, with the unit in the column header:
@@ -37,7 +41,7 @@ time_s,"Engine speed (rpm)","Vehicle speed (mph)","Boost / vacuum (psi)"
 ...
 ```
 
-Each sensor's last known value is carried forward until a new sample arrives, so every row is complete once each sensor has reported once. Columns are blank before a sensor's first sample. This format opens directly in Excel, Google Sheets, LibreOffice and most data-logging tools.
+Each sensor's last value is carried forward until its next sample, but only for a few seconds (about four times that sensor's usual gap, at least 5 s). A sensor that stopped being read, because you moved to another page or switched the engine off, shows as empty cells from then on, not as a value that looks stuck. Columns are blank before a sensor's first sample. This format opens directly in Excel, Google Sheets, LibreOffice and most data-logging tools.
 
 ## How logs are stored
 

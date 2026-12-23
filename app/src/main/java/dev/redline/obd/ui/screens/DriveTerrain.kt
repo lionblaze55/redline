@@ -129,6 +129,9 @@ private fun Calibration(app: RedlineApp, profile: VehicleProfile, r: DriveAnalys
     if (profile.fuelModelFactor == 1.0) {
         Note("Expected fuel is worked out from ${profile.name}'s weight (${profile.weightKg.toInt()} kg), drag and fuel type, using typical engine efficiency. " +
             "After an ordinary drive of a few kilometres or more, use it as the baseline and later drives are compared with your car's own normal.")
+    } else if (profile.fuelBaseline.startsWith(dev.redline.obd.core.data.VehicleDb.EPA_BASELINE)) {
+        Note("Expected fuel starts from ${profile.name}'s ${profile.fuelBaseline.replace(",", " of")}. " +
+            "After an ordinary drive of a few kilometres or more, use it as the baseline to match your own car.")
     } else {
         Note("Calibrated to ${profile.name} from the drive on ${profile.fuelBaseline} (×${"%.2f".format(Locale.US, profile.fuelModelFactor)}).")
     }

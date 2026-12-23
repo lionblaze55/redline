@@ -198,6 +198,16 @@ object Dyno {
  * treat the result as an estimate. Turbocharged cars are handled naturally because MAP rises.
  */
 object SpeedDensity {
+    /**
+     * [mafGs] run backwards: the manifold pressure (kPa) that would give [mafGs] of airflow. Used to
+     * estimate boost on turbo cars with an airflow sensor but no pressure sensor. It assumes the
+     * profile's volumetric efficiency everywhere, so it reads low at idle and is rough under boost.
+     */
+    fun mapKpa(mafGs: Double, rpm: Double, iatC: Double, p: VehicleProfile): Double {
+        if (rpm <= 0 || p.volumetricEfficiency <= 0 || p.displacementL <= 0) return 0.0
+        return mafGs * 120 * (iatC + 273.15) * 8.314 / (28.97 * rpm * p.volumetricEfficiency * p.displacementL)
+    }
+
     fun mafGs(rpm: Double, mapKpa: Double, iatC: Double, p: VehicleProfile): Double {
         val iatK = iatC + 273.15
         if (iatK <= 0 || rpm <= 0) return 0.0

@@ -29,10 +29,12 @@ import org.junit.rules.TemporaryFolder
 class ObdManagerTest {
     @get:Rule val tmp = TemporaryFolder()
 
+    private lateinit var car: DemoTransport
+
     private fun run(record: Boolean, rules: List<AlertRule> = emptyList(), block: suspend (ObdManager) -> Unit) = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val m = ObdManager(
-            scope, { _, _ -> DemoTransport(legacyKLine = false, realisticTiming = false) },
+            scope, { _, _ -> DemoTransport(legacyKLine = false, realisticTiming = false).also { car = it } },
             { AppSettings(recordSessions = record) }, { emptyList() }, SessionStore(tmp.root), alertRules = { rules },
         )
         try {
@@ -90,6 +92,27 @@ class ObdManagerTest {
         }
         val trip = m.values.value["trip.distance"]!!
         assertTrue("logged $logged, $before before the reset and $trip since", logged > trip + before * 0.8)
+    }
+
+    @Test fun `switching the ignition off clears engine values and stops counting fuel`() = run(record = true) { m ->
+        m.subscribe("dash", setOf("01.0C", "calc.fuelrate"))
+        m.waitFor("calc.fuelrate")
+        car.ignitionOn = false
+        withTimeout(10_000) { m.values.first { !it.containsKey("01.0C") && !it.containsKey("calc.fuelrate") } }
+        delay(300)
+        val fuel = m.values.value["trip.fuel"]!!
+        delay(1_000)
+        assertEquals(fuel, m.values.value["trip.fuel"]!!, 0.0)
+        assertTrue("battery voltage is still read", m.values.value.containsKey("adapter.voltage"))
+        car.ignitionOn = true
+        m.waitFor("01.0C")
+    }
+
+    @Test fun `a sensor that is no longer polled disappears from the live values`() = run(record = false) { m ->
+        m.subscribe("dash", setOf("01.0E", "calc.afr"))
+        m.waitFor("01.0E"); m.waitFor("calc.afr")
+        m.subscribe("dash", setOf("01.0C"))
+        withTimeout(10_000) { m.values.first { !it.containsKey("01.0E") && !it.containsKey("calc.afr") && it.containsKey("01.0C") } }
     }
 
     private companion object { val TARGET = ConnectTarget.Demo(false, false) }

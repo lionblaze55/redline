@@ -1,6 +1,23 @@
 # Vehicle profiles
 
-A profile holds the figures about your car that the ECU doesn't report but some calculations need. Find them under **More › Vehicles**. Tap a profile to make it the active one (marked with a green dot), tap **Edit** to change it, or **Add vehicle** to create another. When you're connected, a new profile picks up the car's VIN. Calculations always use the active profile.
+Each car you use Redline with has a profile under **More › Vehicles**. It holds that car's [dashboard](Dashboards.md) and the figures the ECU doesn't report but some calculations need. Tap a car to make it the active one (green dot), or switch from the top of the Dashboard tab. Calculations always use the active car.
+
+## Adding a car
+
+Tap **Add vehicle** and pick the year, make, model, and engine and gearbox. Redline fills in the rest:
+
+| | Where it comes from |
+|---|---|
+| Name, engine size, fuel, turbo or not | The EPA's fuel economy data. Exact |
+| Tank size | Estimated: enough for about 400 miles at the car's EPA combined mpg |
+| Weight and drag area | Estimated: typical for the car's size class (compact, midsize, pickup…), adjusted a little for engine size |
+| Fuel model calibration | Set so [expected fuel use](Terrain-and-Fuel.md) matches the EPA rating, until you set a baseline from a real drive |
+
+The estimates only affect the road dyno, expected fuel use and range. If you know the real numbers, tap **Edit**, then **Edit details**.
+
+The list covers cars and light trucks sold in the US from 1984 to 2020. For anything else, tap **My car isn't listed** and fill in the fields yourself. When you're connected, a new car picks up the VIN if the car reports one, so Redline can recognise it next time.
+
+**Choose a different car** in the editor re-runs the picker for an existing profile. It keeps the car's dashboard and VIN.
 
 ## Fields
 
@@ -8,6 +25,7 @@ A profile holds the figures about your car that the ECU doesn't report but some 
 |---|---|---|
 | **Name** | My car | Shown in the profile list, the Tasker broadcast and HTTP uploads |
 | **Fuel** | Gasoline | Air/fuel ratio and fuel flow. Gasoline (stoich 14.7), Diesel (14.5) or E85 (9.8) |
+| **Turbo or supercharged** | Off | Whether boost goes on the [Auto dashboard](Dashboards.md#the-auto-dashboard), and whether [boost is estimated](Calculated-Values.md#estimated-boost) when the car has no pressure sensor |
 | **Engine (L)** | 2.0 | Estimating airflow on cars without a MAF sensor, and through it fuel flow, economy, range and power |
 | **VE %** (volumetric efficiency) | 85 | The same airflow estimate. Only used when the car has no MAF sensor |
 | **Tank (L)** | 60 | [Range](Calculated-Values.md#range) on the remaining fuel |
@@ -19,6 +37,8 @@ A profile holds the figures about your car that the ECU doesn't report but some 
 Figures are always entered in litres, kilograms and square metres, whatever your display units.
 
 ## Do I need to fill it in?
+
+Not if you picked your car from the list. This section is for cars entered by hand.
 
 If your car has a MAF sensor (look for *Mass air flow* in Live data), you only need **Tank** for range and **Fuel** if it isn't petrol. Engine size and VE aren't used.
 

@@ -4,6 +4,26 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## [0.5.0] - 2026-12-23
+
+### Added
+- **A dashboard for each car.** Switch cars from the top of the Dashboard tab and the dashboard switches with it. If a car reports its VIN, Redline switches to it by itself when you connect.
+- **Auto dashboard.** A new car's dashboard is laid out from the sensors that car reports, so every gauge shows something. Customize it to make it your own, or reset back to Auto.
+- **Copy, share, save and import dashboards** from the ⋮ menu on the Dashboard tab.
+- **Car picker.** Add a car by year, make, model and engine, and its engine size, fuel, tank, weight and drag are filled in from the EPA's fuel economy data (US cars and light trucks, 1984–2020). Tank, weight and drag are estimates you can correct under Edit details.
+- **Estimated boost** for turbo cars that don't report manifold pressure, worked out from airflow.
+- **Select and delete several drives** at once in Logs.
+
+### Fixed
+- After the engine was switched off, gauges kept showing the last readings and fuel kept being counted. Engine values now clear when the car stops answering.
+- A sensor that was no longer being read kept its last value in the widget and the broadcast to other apps.
+- CSV export carried a sensor's last value forward for the rest of the drive, so sensors that weren't being read looked frozen. They now show as gaps.
+- GPS altitude was height above GPS's reference shape, not sea level, which is about 30 m off in the eastern US. Android 14 and later now show height above sea level.
+- Barometer altitude showed an uncorrected reading for the first seconds and lined itself up with the first GPS fix, which is often the least accurate.
+
+### Changed
+- Existing layouts carry over as the dashboard of the car that was selected. Other cars start on Auto.
+
 ## [0.4.3] - 2026-12-23
 
 ### Fixed

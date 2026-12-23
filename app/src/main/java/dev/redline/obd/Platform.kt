@@ -77,6 +77,8 @@ class PhoneSensors(private val app: RedlineApp) : LocationListener, SensorEventL
     private var baroOn = false
     private var smoothHpa = Double.NaN
     private var baroOffset = Double.NaN
+    private var anchorWeight = 0.0
+    private var baroSince = 0L
     private var lastBaroPublish = 0L
     private var lastBaroRaw = Double.NaN
     private val baroListener = object : SensorEventListener {
@@ -90,6 +92,9 @@ class PhoneSensors(private val app: RedlineApp) : LocationListener, SensorEventL
             val raw = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, smoothHpa.toFloat()).toDouble()
             lastBaroRaw = raw
             app.obd.setBaroRaw(raw)
+            // Until GPS has given the barometer its level, the reading can be 30 m or more off (it assumes
+            // standard weather). With GPS on, wait up to 20 s for that before showing it.
+            if (baroOffset.isNaN() && gpsOn && now - baroSince < 20_000) return
             val alt = raw + (baroOffset.takeIf { !it.isNaN() } ?: 0.0)
             app.obd.publishExternal(mapOf(Calculated.BARO_ALT.key to alt))
         }
@@ -136,7 +141,7 @@ class PhoneSensors(private val app: RedlineApp) : LocationListener, SensorEventL
         if (want && !baroOn) {
             sm.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let {
                 sm.registerListener(baroListener, it, SensorManager.SENSOR_DELAY_NORMAL)
-                baroOn = true
+                baroOn = true; baroSince = System.currentTimeMillis()
             }
         } else if (!want && baroOn) {
             sm.unregisterListener(baroListener); baroOn = false; smoothHpa = Double.NaN
@@ -150,15 +155,40 @@ class PhoneSensors(private val app: RedlineApp) : LocationListener, SensorEventL
      */
     fun calibrate() { zeroLong = smoothLong + zeroLong; zeroLat = smoothLat + zeroLat }
 
+    /**
+     * GPS reports height above a mathematical ellipsoid, which differs from height above sea level
+     * by up to 100 m depending on where you are (about 30 m across the eastern US). Android 14 and
+     * later can convert it; the conversion reads a data file the first time, so it runs off the main
+     * thread. Older versions keep the ellipsoid height.
+     */
     override fun onLocationChanged(l: Location) {
+        if (Build.VERSION.SDK_INT >= 34 && l.hasAltitude() && !l.hasMslAltitude()) {
+            app.scope.launch(Dispatchers.IO) {
+                runCatching { mslConverter.addMslAltitudeToLocation(app, l) }
+                withContext(Dispatchers.Main) { onFix(l) }
+            }
+        } else onFix(l)
+    }
+
+    @delegate:androidx.annotation.RequiresApi(34)
+    private val mslConverter by lazy { android.location.altitude.AltitudeConverter() }
+
+    private fun onFix(l: Location) {
         val out = HashMap<String, Double>()
         if (l.hasSpeed()) out[Calculated.GPS_SPEED.key] = l.speed * 3.6
         if (l.hasAltitude()) {
-            out[Calculated.GPS_ALT.key] = l.altitude
-            // Anchor the barometer's level to GPS: the first good fix sets it, later fixes nudge it.
-            if (!lastBaroRaw.isNaN() && l.hasAccuracy() && l.accuracy < 30) {
-                val target = l.altitude - lastBaroRaw
-                baroOffset = if (baroOffset.isNaN()) target else baroOffset + 0.005 * (target - baroOffset)
+            val alt = if (Build.VERSION.SDK_INT >= 34 && l.hasMslAltitude()) l.mslAltitudeMeters else l.altitude
+            out[Calculated.GPS_ALT.key] = alt
+            // Give the barometer its level from GPS. The first fixes after start-up are often tens of
+            // metres out, so each fix is weighted by how accurate GPS says its height is, and the level
+            // is the weighted average so far. Once settled, new fixes only nudge it (weather drift).
+            val vAcc = if (Build.VERSION.SDK_INT >= 26 && l.hasVerticalAccuracy()) l.verticalAccuracyMeters.toDouble()
+                else if (l.hasAccuracy()) l.accuracy * 1.5 else 30.0
+            if (!lastBaroRaw.isNaN() && vAcc < 40) {
+                val target = alt - lastBaroRaw
+                val w = 1.0 / (vAcc.coerceAtLeast(2.0) * vAcc.coerceAtLeast(2.0))
+                anchorWeight += w
+                baroOffset = if (baroOffset.isNaN()) target else baroOffset + (w / anchorWeight).coerceAtLeast(0.005) * (target - baroOffset)
             }
         }
         app.obd.publishExternal(out)

@@ -46,6 +46,8 @@ class DemoTransport(
         legacyKLine -> "Simulator · ISO 9141-2"
         else -> "Simulator · CAN 11/500"
     }
+    /** Set false to simulate switching the ignition off: the adapter stays up but the car stops answering. */
+    @Volatile var ignitionOn = true
     private val bg = CoroutineScope(Dispatchers.Default + SupervisorJob())
     @Volatile private var monitor: Job? = null
     private var header: Int? = null
@@ -187,6 +189,7 @@ class DemoTransport(
     private suspend fun obd(cmd: String, out: StringBuilder): String {
         if (j1939) { if (realisticTiming) delay(150); return if (j1939Selected) "NO DATA" else "UNABLE TO CONNECT" }
         if (forcedWrong) { forcedWrong = false; return "UNABLE TO CONNECT" }
+        if (!ignitionOn) { if (realisticTiming) delay(if (legacyKLine) 600 else 200); return "NO DATA" }
         if (!busUp) {
             if (legacyKLine) {
                 out.append("BUS INIT: ")

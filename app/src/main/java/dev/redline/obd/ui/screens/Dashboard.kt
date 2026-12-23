@@ -1,6 +1,10 @@
 /*
  * Dashboard tab, the tile editor, and full-screen dashboard mode.
  *
+ * The active vehicle's dashboard (every vehicle has its own; [CarBar] at the top switches). While
+ * it's the Auto layout it can't be edited: the pencil offers to customize it first, which makes
+ * an editable copy for that vehicle.
+ *
  * Pages of tiles in a grid (two columns, four in landscape). Tap the pencil to edit: tap a tile to change it, "+ Page"
  * to add a page, tap the current page's chip to rename it. In edit mode each tile also has a bar with
  * arrows to move it and an ✕ to remove it (with Undo). Long-pressing a tile edits it without
@@ -146,6 +150,10 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
     var confirmTripReset by remember { mutableStateOf(false) }
     var confirmDeletePage by remember { mutableStateOf(false) }
     var confirmLayoutReset by remember { mutableStateOf(false) }
+    val isAuto by app.store.dashIsAuto.collectAsState()
+    var confirmCustomize by remember { mutableStateOf(false) }
+    // Switching to a car that's on Auto ends editing.
+    LaunchedEffect(isAuto) { if (isAuto) editing = false }
     val page = pages.getOrNull(pageIdx) ?: pages.firstOrNull()
     if (pageIdx >= pages.size && pages.isNotEmpty()) pageIdx = 0
     // Only poll what's on the visible page; that's what makes the gauges fast.
@@ -155,6 +163,14 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
     val cols = if (landscape) 4 else 2
 
     Column(Modifier.fillMaxSize()) {
+        CarBar(app, onCustomize = { confirmCustomize = true })
+        if (confirmCustomize) AlertDialog(
+            onDismissRequest = { confirmCustomize = false },
+            title = { Text("Customize this dashboard?") },
+            text = { Text("Auto picks the gauges from the sensors your car reports, each time you connect. Customizing keeps the current layout as this car's own, so you can change it. It then stays as you leave it. You can go back to Auto from the ⋮ menu.") },
+            confirmButton = { TextButton(onClick = { app.store.customizeDash(); confirmCustomize = false; editing = true }) { Text("Customize") } },
+            dismissButton = { TextButton(onClick = { confirmCustomize = false }) { Text("Cancel") } },
+        )
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(pages.size) { i ->
@@ -175,7 +191,7 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
             if (!editing && page?.tiles?.any { it.key.startsWith("trip.") } == true) {
                 IconButton(onClick = { confirmTripReset = true }) { Icon(Icons.Filled.Refresh, "Reset trip") }
             }
-            IconButton(onClick = { editing = !editing }) {
+            IconButton(onClick = { if (isAuto) confirmCustomize = true else editing = !editing }) {
                 Icon(if (editing) Icons.Filled.Check else Icons.Filled.Edit, if (editing) "Done" else "Edit layout")
             }
         }
@@ -198,10 +214,10 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
         )
         if (confirmLayoutReset) AlertDialog(
             onDismissRequest = { confirmLayoutReset = false },
-            title = { Text("Reset layout?") },
-            text = { Text("All your pages and gauges are replaced with the ones Redline came with. This can't be undone.") },
+            title = { Text("Reset to Auto?") },
+            text = { Text("All of this car's pages and gauges are replaced by the Auto layout, which follows the sensors the car reports. This can't be undone.") },
             confirmButton = { TextButton(onClick = {
-                app.store.setPages(Store.defaultPages()); pageIdx = 0; confirmLayoutReset = false
+                app.store.resetDashToAuto(); pageIdx = 0; confirmLayoutReset = false
             }) { Text("Reset", color = LocalGauge.current.alarm) } },
             dismissButton = { TextButton(onClick = { confirmLayoutReset = false }) { Text("Cancel") } },
         )
@@ -218,7 +234,7 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
                     if (model != null) GaugeTile(
                         model, t.style, Modifier.fillMaxSize(),
                         onClick = { if (editing) editTile = pageIdx to t },
-                        onLongClick = { editTile = pageIdx to t },
+                        onLongClick = { if (isAuto) confirmCustomize = true else editTile = pageIdx to t },
                     )
                     if (editing) {
                         Box(
@@ -266,7 +282,7 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
                         }
                         TextButton(onClick = { renamePage = pageIdx }) { Text("Rename page") }
                         if (pages.size > 1) TextButton(onClick = { confirmDeletePage = true }) { Text("Delete page", color = LocalGauge.current.alarm) }
-                        TextButton(onClick = { confirmLayoutReset = true }) { Text("Reset layout") }
+                        TextButton(onClick = { confirmLayoutReset = true }) { Text("Reset to Auto") }
                     } else {
                         FilledTonalButton(onClick = onDriveMode) {
                             Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp))

@@ -125,6 +125,12 @@ data class VehicleProfile(
     val fuelModelFactor: Double = 1.0,
     /** Which drive the calibration came from, shown to the user. Empty when uncalibrated. */
     val fuelBaseline: String = "",
+    /** Turbocharged or supercharged. Decides whether boost belongs on the Auto dashboard. */
+    val turbo: Boolean = false,
+    /** Filled in when the car was chosen in the vehicle picker; 0 / empty for hand-made profiles. */
+    val year: Int = 0,
+    /** What was picked, for display: "2.3 L 5-cyl turbo · Manual 5-spd". */
+    val spec: String = "",
 )
 
 /**
@@ -208,6 +214,7 @@ object MetricCatalog {
             Calculated.MAF_EST.key -> 0x0B in supported && 0x0C in supported && 0x10 !in supported
             Calculated.POWER.key -> 0x10 in supported || (0x0B in supported && 0x0C in supported)
             Calculated.BOOST.key -> 0x0B in supported || J1939.PSEUDO_PIDS == supported
+            Calculated.BOOST_EST.key -> 0x10 in supported && 0x0C in supported && 0x0B !in supported
             Calculated.OIL_PRESSURE.key -> J1939.PSEUDO_PIDS == supported
             else -> when {
                 m.key.startsWith("custom.") || m.key.startsWith("can.") || m.key in Calculated.PHONE -> true

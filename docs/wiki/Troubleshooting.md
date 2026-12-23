@@ -29,6 +29,10 @@
 
 **Some sensors are missing.** Redline only lists what the car says it supports. If a sensor you expect is missing, the car doesn't report it as a standard PID; it may be available as a [custom PID](Custom-PIDs.md).
 
+**Gauges show "—" after I switch the engine off.** That's intended. When the car stops answering, Redline clears the engine values so nothing looks like a live reading, and stops counting fuel. Battery voltage and the phone's sensors carry on. Values come back by themselves when the engine restarts.
+
+**Battery voltage reads low.** The voltage comes from the adapter, and many cheap adapters read 0.5–1 V low. If Redline shows about 12.7 V with the engine running (a healthy alternator gives 13.5–14.5 V), compare it with a multimeter across the battery before suspecting the car.
+
 **Values are stuck or update slowly.**
 - Put the values you need on a dashboard page. The Live data list polls everything and is slower.
 - K-line and J1850 cars answer one sensor at a time, roughly 5–10 per second in total. That's a limit of the car's bus, not the app.

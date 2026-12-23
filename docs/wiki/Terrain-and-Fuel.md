@@ -9,6 +9,8 @@ Redline works out how hilly each drive was and how much fuel it should have take
 
 Opening a door or the HVAC fan changing speed can nudge the barometer for a moment. Real climbs are far slower, so readings are smoothed. Climb and grade use the barometer's own reading, before it's lined up with GPS, so that correction never counts as a hill.
 
+GPS itself measures height above a smooth mathematical shape of the Earth, not above sea level; the two differ by about 30 m across the eastern US, for example. Android 14 and later convert it, and Redline uses the converted figure. On older Android versions, altitude can be off by that amount everywhere. Climb and grade aren't affected, because they only use changes in height.
+
 ## Live values
 
 | Key | What it is |

@@ -9,6 +9,8 @@
  */
 package dev.redline.obd.ui.screens
 
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.combinedClickable
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -92,12 +94,33 @@ fun SessionsScreen(app: RedlineApp, onReplay: () -> Unit = {}) {
     val settings by app.store.settings.collectAsState()
     val fmt = remember(settings) { UnitFormatter(settings) }
     val g = LocalGauge.current
+    val scope = rememberCoroutineScope()
+    // Bulk selection: long-press a drive (or tap Select) to start, then tap drives to add or remove them.
+    var selecting by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf(emptySet<String>()) }
+    var confirmBulk by remember { mutableStateOf(false) }
+    // The drive being recorded can't be deleted from under the recorder.
+    val live = if (recording) app.obd.recordingId else null
+    fun stopSelecting() { selecting = false; picked = emptySet() }
 
     open?.let { id ->
         BackHandler { open = null }
         SessionViewer(app, id, onBack = { open = null; refresh++ }, onReplay = onReplay)
         return
     }
+
+    if (selecting) BackHandler { stopSelecting() }
+    if (confirmBulk) AlertDialog(
+        onDismissRequest = { confirmBulk = false },
+        title = { Text(if (picked.size == 1) "Delete this drive?" else "Delete ${picked.size} drives?") },
+        text = { Text("The logs are removed from this phone. This can't be undone.") },
+        confirmButton = { TextButton(onClick = {
+            val ids = picked
+            confirmBulk = false; stopSelecting()
+            scope.launch { withContext(Dispatchers.IO) { ids.forEach { app.obd.sessions.delete(it) } }; refresh++ }
+        }) { Text("Delete", color = g.alarm) } },
+        dismissButton = { TextButton(onClick = { confirmBulk = false }) { Text("Cancel") } },
+    )
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         item {
@@ -119,10 +142,33 @@ fun SessionsScreen(app: RedlineApp, onReplay: () -> Unit = {}) {
         }
         if (sessions.isEmpty()) item {
             EmptyState("No drives yet", "Every connected drive is recorded automatically. You'll find them here with graphs and CSV export.")
-        } else item { SectionLabel("Drives") }
+        } else item {
+            val deletable = sessions.map { it.id }.filter { it != live }
+            if (!selecting) Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { SectionLabel("Drives") }
+                TextButton(onClick = { selecting = true }) { Text("Select") }
+            } else Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${picked.size} selected", Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleSmall)
+                TextButton(onClick = { picked = if (picked.size == deletable.size) emptySet() else deletable.toSet() }) {
+                    Text(if (picked.size == deletable.size) "None" else "All")
+                }
+                TextButton(enabled = picked.isNotEmpty(), onClick = { confirmBulk = true }) {
+                    Text("Delete", color = if (picked.isNotEmpty()) g.alarm else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = { stopSelecting() }) { Text("Done") }
+            }
+        }
         items(sessions, key = { it.id }) { s ->
-            Panel(Modifier.padding(bottom = 10.dp).clickable { open = s.id }) {
-                Text(s.title, style = MaterialTheme.typography.titleSmall)
+            val isLive = s.id == live
+            fun toggle() { if (!isLive) picked = if (s.id in picked) picked - s.id else picked + s.id }
+            Panel(Modifier.padding(bottom = 10.dp).combinedClickable(
+                onClick = { if (selecting) toggle() else open = s.id },
+                onLongClick = { selecting = true; toggle() },
+            )) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                if (selecting) Checkbox(s.id in picked, { toggle() }, Modifier.padding(end = 4.dp), enabled = !isLive)
+                Column(Modifier.weight(1f)) {
+                Text(if (isLive) s.title + " · recording" else s.title, style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     Stat("Time", UnitFormatter.duration(s.durationS.toDouble()))
@@ -136,6 +182,8 @@ fun SessionsScreen(app: RedlineApp, onReplay: () -> Unit = {}) {
                     Spacer(Modifier.height(6.dp))
                     Text(s.vehicle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                }
+              }
             }
         }
         item { Spacer(Modifier.height(24.dp)) }

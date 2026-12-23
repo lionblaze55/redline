@@ -51,6 +51,8 @@ You'll need Android 7.0 or newer. Don't have an adapter yet? The app has a built
 
 ### Recording
 - Each drive shows its climbs and grades and how much fuel it should have taken, so you can tell a hilly route from a car that's using too much.
+- Each car has its own dashboard. It starts as an Auto layout built from the sensors that car reports, and you can customize, copy and share it.
+- Add a car by year, make and model and its details are filled in for you (US cars, 1984–2020).
 - Pin the sensors you watch to the top of Live data and hide the ones you never read.
 - Every drive gets logged with its GPS route. Scrub through the graphs, see the route coloured by any sensor, play it back on the dashboard, or export it as CSV.
 - Performance timers: 0–60 and 0–100, quarter mile with the usual splits and trap speeds, 60–0 braking, a road dyno for power and torque curves, and a G-meter.
@@ -95,7 +97,7 @@ core/transport   ClassicBt (SPP + insecure + channel-1 fallbacks), Ble (known UA
 core/elm         ElmConnection: prompt framing, fragmentation, echo stripping, timeout resync
 core/obd         Monitors (Mode 05/06/09), J1939 decoding, ResponseParser (headers, ISO-TP, legacy), ObdSession (init/negotiation, polling, DTCs, VIN, freeze frame,
                  custom PIDs), Pids (SAE J1979 table), Dtc (+ descriptions, readiness), Expression (Torque equations)
-core/data        Units/formatting, settings, vehicle profiles, alerts, session recording, CSV export, Torque CSV import
+core/data        Units/formatting, settings, vehicle profiles, car list, Auto dashboard, alerts, session recording, CSV export, Torque CSV import
 core/can         DBC parser/decoder and CAN monitor helpers
 core/perf        Drag/sprint/brake timers, road dyno, speed-density airflow, terrain and fuel model
 core/ObdManager  connection lifecycle, poll planning by subscription, derived values, trip computer
@@ -119,4 +121,4 @@ Redline is free and will stay that way. If it saved you a trip to the shop, you 
 
 ## License
 
-GPL-3.0-or-later, see [LICENSE](LICENSE). Issues and pull requests are welcome. If you're reporting a connection problem, please attach the log from More › Adapter console › Share.
+GPL-3.0-or-later, see [LICENSE](LICENSE). The list of cars in the picker comes from the US EPA's fuel economy data ([fueleconomy.gov](https://www.fueleconomy.gov/feg/download.shtml)), which is in the public domain. Issues and pull requests are welcome. If you're reporting a connection problem, please attach the log from More › Adapter console › Share.

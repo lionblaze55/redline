@@ -149,6 +149,27 @@ object FuelModel {
     /** Lower heating value in MJ per kg. */
     fun energyMjPerKg(f: FuelType) = when (f) { FuelType.GASOLINE -> 43.4; FuelType.DIESEL -> 42.8; FuelType.E85 -> 29.2 }
 
+    /**
+     * What the model predicts for [p] (uncalibrated), in L/100 km, on a made-up mixed drive: twelve
+     * town stop-start legs up to 50 km/h and one 8-minute stretch at 100 km/h, about half the
+     * distance each. Used to line the model up with a car's EPA rating before any real drive exists.
+     */
+    fun referenceL100(p: VehicleProfile): Double {
+        val v = ArrayList<Double>()
+        fun leg(topKmh: Double, accelS: Int, cruiseS: Int, brakeS: Int, idleS: Int) {
+            val top = topKmh / 3.6
+            for (i in 1..accelS) v += top * i / accelS
+            repeat(cruiseS) { v += top }
+            for (i in 1..brakeS) v += top * (1 - i.toDouble() / brakeS)
+            repeat(idleS) { v += 0.0 }
+        }
+        repeat(12) { leg(50.0, 10, 45, 8, 15) }
+        leg(100.0, 18, 480, 14, 10)
+        val speed = v.toDoubleArray()
+        val litres = expected(speed, DoubleArray(speed.size), BooleanArray(speed.size) { true }, p.copy(fuelModelFactor = 1.0)).first
+        return litres / (speed.sum() / 1000) * 100
+    }
+
     /** Where the energy at the wheels and for accessories went, in joules (before engine losses). */
     data class Energy(
         val accelerationJ: Double, val aeroJ: Double, val rollingJ: Double, val climbJ: Double, val accessoriesJ: Double,

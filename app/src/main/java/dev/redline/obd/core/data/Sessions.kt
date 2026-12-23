@@ -200,14 +200,23 @@ class SessionStore(private val dir: File) {
     }
 
     /**
-     * Wide CSV for spreadsheets: one row per [stepMs], one column per sensor in display units,
-     * last value carried forward.
+     * Wide CSV for spreadsheets: one row per [stepMs], one column per sensor in display units.
+     * Between samples the last value is carried forward, but only for about four times that sensor's
+     * usual gap between samples (at least 5 s). After that the cell is left empty, so a sensor that
+     * stopped being read (another page was on screen, or the engine was switched off) shows as a gap
+     * instead of a value that looks frozen.
      */
     fun exportWide(data: SessionData, out: File, columns: List<Triple<String, String, (Double) -> Double>>, stepMs: Long = 250) {
         val series = columns.mapNotNull { (key, header, conv) -> data.series[key]?.let { Triple(header, it, conv) } }
         val end = series.maxOfOrNull { it.second.first.lastOrNull() ?: 0L } ?: 0L
         val idx = IntArray(series.size)
         val last = DoubleArray(series.size) { Double.NaN }
+        val lastT = LongArray(series.size)
+        val hold = LongArray(series.size) { i ->
+            val ts = series[i].second.first
+            if (ts.size < 3) Long.MAX_VALUE
+            else maxOf(5_000L, 4 * LongArray(ts.size - 1) { ts[it + 1] - ts[it] }.sorted()[(ts.size - 1) / 2])
+        }
         out.parentFile?.mkdirs()
         out.bufferedWriter().use { w ->
             w.write("time_s," + series.joinToString(",") { "\"${it.first.replace("\"", "'")}\"" } + "\n")
@@ -215,12 +224,12 @@ class SessionStore(private val dir: File) {
             while (t <= end) {
                 for ((i, s) in series.withIndex()) {
                     val (ts, vs) = s.second
-                    while (idx[i] < ts.size && ts[idx[i]] <= t) { last[i] = vs[idx[i]].toDouble(); idx[i]++ }
+                    while (idx[i] < ts.size && ts[idx[i]] <= t) { last[i] = vs[idx[i]].toDouble(); lastT[i] = ts[idx[i]]; idx[i]++ }
                 }
                 w.write(String.format(Locale.US, "%.2f", t / 1000.0))
                 for ((i, s) in series.withIndex()) {
                     w.write(",")
-                    if (!last[i].isNaN()) w.write(String.format(Locale.US, "%.3f", s.third(last[i])))
+                    if (!last[i].isNaN() && t - lastT[i] <= hold[i]) w.write(String.format(Locale.US, "%.3f", s.third(last[i])))
                 }
                 w.write("\n")
                 t += stepMs

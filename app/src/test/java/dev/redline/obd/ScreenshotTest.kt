@@ -8,6 +8,7 @@
  */
 package dev.redline.obd
 
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -79,6 +80,34 @@ class ScreenshotTest {
         File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** Like [shot], but also draws dialogs and menus, which live in their own windows, over the screen. */
+    private fun shotWithWindows(name: String) {
+        pump(300)
+        val root = rule.activity.window.decorView
+        val bmp = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        rule.runOnUiThread {
+            root.draw(canvas)
+            @Suppress("UNCHECKED_CAST")
+            val views = Class.forName("android.view.WindowManagerGlobal").let { c ->
+                val g = c.getMethod("getInstance").invoke(null)
+                (c.getDeclaredField("mViews").apply { isAccessible = true }.get(g) as List<android.view.View>)
+            }
+            views.filter { it !== root }.forEach { v ->
+                val full = v.width >= root.width && v.height >= root.height
+                if (!full) canvas.drawColor(0x99000000.toInt())
+                val lp = v.layoutParams as? android.view.WindowManager.LayoutParams
+                // Menus are anchored (they carry x/y); dialogs are centred.
+                val anchored = lp != null && (lp.gravity and android.view.Gravity.TOP) == android.view.Gravity.TOP && (lp.x != 0 || lp.y != 0)
+                canvas.save()
+                if (anchored) canvas.translate(lp!!.x.toFloat(), lp.y.toFloat())
+                else canvas.translate(((root.width - v.width) / 2).toFloat(), ((root.height - v.height) / 2).toFloat())
+                v.draw(canvas); canvas.restore()
+            }
+        }
+        File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     private fun click(text: String, substring: Boolean = false) {
         pump(200)
         rule.onAllNodesWithText(text, substring = substring).onFirst().performClick()
@@ -92,6 +121,8 @@ class ScreenshotTest {
     }
 
     private fun connectDemo(app: RedlineApp, legacy: Boolean = false, j1939: Boolean = false) {
+        // The simulated car is a turbo petrol, so say so and the Auto dashboard shows boost.
+        if (!j1939) app.store.setProfiles(listOf(dev.redline.obd.core.data.VehicleProfile("default", "My car", turbo = true)))
         app.obd.connect(ConnectTarget.Demo(legacy, j1939))
         val deadline = System.currentTimeMillis() + 40_000
         while (app.obd.state.value !is ConnState.Connected && System.currentTimeMillis() < deadline) Thread.sleep(100)
@@ -137,10 +168,15 @@ class ScreenshotTest {
         screen = Screen.Root(Tab.DASH, theme = ThemeMode.LIGHT); pump(1_500); shot("02-dashboard-light")
         // Edit mode (for checking the layout; not published).
         screen = Screen.Root(Tab.DASH); pump(800)
-        rule.onNodeWithContentDescription("Edit layout").performClick(); pump(1_200)
+        rule.onNodeWithContentDescription("Choose car").performClick(); pump(600); shotWithWindows("02d-car-menu")
+        rule.onAllNodesWithText("My car").onLast().performClick(); pump(400)
+        rule.onNodeWithContentDescription("Dashboard options").performClick(); pump(600); shotWithWindows("02e-dash-menu")
+        click("Customize"); shotWithWindows("02f-customize")
+        click("Customize"); pump(1_200)
         rule.onAllNodesWithContentDescription("Remove gauge").onFirst().performClick(); pump(500); shot("02b-dashboard-edit")
         rule.onNodeWithText("Undo remove").performClick(); pump(300)
         rule.onNodeWithContentDescription("Done").performClick(); pump(800)
+        app.store.resetDashToAuto(); pump(500)
         screen = Screen.Root(Tab.LIVE); pump(6_000); shot("03-live")
         // Pinned and hidden sensors (not published to the site; for checking the layout).
         app.store.update { it.copy(pinnedSensors = listOf("01.05", "01.0B"), hiddenSensors = setOf("01.0F", "01.11", "01.04")) }
@@ -172,6 +208,25 @@ class ScreenshotTest {
         if (id != null) { screen = Screen.Session(id); pump(2_500); shot("16-session") }
     }
 
+    /** The year / make / model picker, walked through to a 1998 Volvo S70 T5. */
+    @Test fun vehiclePicker() {
+        Assume.assumeTrue(screens())
+        val app = ApplicationProvider.getApplicationContext<RedlineApp>()
+        val fmt = dev.redline.obd.core.data.UnitFormatter(app.store.settings.value)
+        var result by mutableStateOf<dev.redline.obd.core.data.VehicleProfile?>(null)
+        rule.setContent {
+            RedlineTheme(ThemeMode.DARK) {
+                dev.redline.obd.ui.screens.VehiclePickerDialog(fmt, "", onDismiss = {}, onPicked = { result = it }, onManual = {})
+            }
+        }
+        pump(6_000); shotWithWindows("40-picker-year")
+        scrollTo("1998"); click("1998"); scrollTo("Volvo"); click("Volvo"); shotWithWindows("41-picker-model")
+        click("S70"); shotWithWindows("42-picker-engine")
+        click("2.3 L 5-cyl turbo, premium fuel · Manual 5-spd"); shotWithWindows("43-picker-confirm")
+        rule.onAllNodesWithText("Add this car").onLast().performClick(); pump(300)
+        org.junit.Assert.assertEquals("1998 Volvo S70", result?.name)
+    }
+
     /** The update popup and the Settings › Updates section, with a made-up newer release. */
     @Test fun updates() {
         Assume.assumeTrue(screens())
@@ -192,26 +247,7 @@ class ScreenshotTest {
             }
         }
         pump(1_500); shot("30-update-popup")
-        // The dialog draws in its own window; capture it from there and lay it over the screen.
-        run {
-            val root = rule.activity.window.decorView
-            val bmp = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
-            val canvas = android.graphics.Canvas(bmp)
-            rule.runOnUiThread {
-                root.draw(canvas)
-                canvas.drawColor(0x99000000.toInt())
-                @Suppress("UNCHECKED_CAST")
-                val views = Class.forName("android.view.WindowManagerGlobal").let { c ->
-                    val g = c.getMethod("getInstance").invoke(null)
-                    (c.getDeclaredField("mViews").apply { isAccessible = true }.get(g) as List<android.view.View>)
-                }
-                views.filter { it !== root }.forEach { v ->
-                    val loc = IntArray(2); v.getLocationOnScreen(loc)
-                    canvas.save(); canvas.translate(((root.width - v.width) / 2).toFloat(), ((root.height - v.height) / 2).toFloat()); v.draw(canvas); canvas.restore()
-                }
-            }
-            File(out, "30-update-popup.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        }
+        shotWithWindows("30-update-popup")
         rule.onNodeWithText("Later").performClick(); pump(500)
         settingsView = true
         pump(800); shot("31-update-settings")

@@ -111,6 +111,7 @@ See [Calculated values](Calculated-Values.md) for how each one is worked out.
 | Key | Name | Unit | Group |
 |---|---|---|---|
 | `calc.boost` | Boost / vacuum | kPa | Calculated |
+| `calc.boostest` | Boost (estimated from airflow) | kPa | Calculated |
 | `calc.fuelrate` | Fuel flow | L/h | Calculated |
 | `calc.economy` | Instant fuel economy | L/100 km | Calculated |
 | `calc.afr` | Commanded air/fuel ratio | :1 | Calculated |

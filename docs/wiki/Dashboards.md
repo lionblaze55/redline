@@ -1,10 +1,35 @@
 # Dashboards
 
-The Dashboard tab holds pages of gauges. Swipe or tap the page chips at the top to switch pages. A new install has three pages:
+The Dashboard tab holds pages of gauges. Swipe or tap the page chips to switch pages.
 
-- **Drive**: RPM, speed, boost, coolant temperature, instant economy and battery voltage.
-- **Engine**: load, throttle, timing advance, intake temperature, short-term fuel trim graph, airflow and long-term fuel trim.
-- **Trip**: trip distance, time, average economy, average speed, fuel used, fuel flow and a speed graph. Pages with trip figures have a reset button (the circular arrow) next to the pencil.
+## One dashboard per car
+
+Every car under [Vehicles](Vehicle-Profiles.md) has its own dashboard. The car's name is at the top of the Dashboard tab: tap it to switch cars, and the dashboard switches with it. **Add a car…** in the same menu opens the car picker.
+
+If a car reports its VIN and Redline knows which of your cars it belongs to, it switches to that car by itself when you connect. To teach it, connect to the car, select it in the menu, and tap **The connected car is …**. Many cars from before about 2005 don't report a VIN; pick those by hand.
+
+## The Auto dashboard
+
+A new car starts on **Auto** (the badge next to its name). Auto lays out the pages from the sensors that car actually reported the last time you connected, so every gauge has something to show:
+
+- **Drive**: RPM, speed, boost if the car is turbocharged, coolant temperature, instant economy, battery voltage, and oil temperature or engine load if there's room.
+- **Engine**: load, throttle, timing advance, intake temperature, a short-term fuel trim graph, airflow, fuel trims and whatever else the engine reports.
+- **Trip**: trip distance, time, average economy, average speed, fuel used, fuel flow, fuel level, range and a speed graph. Pages with trip figures have a reset button (the circular arrow) next to the pencil.
+
+A turbo car whose ECU doesn't report manifold pressure gets [estimated boost](Calculated-Values.md#estimated-boost) instead. Before a car has ever been connected, Auto shows the gauges nearly every car supports.
+
+Auto is rebuilt on each connection, so it can't be edited. To change it, tap the pencil or **⋮ › Customize**: the current layout becomes that car's own and stays the way you leave it. Adding a gauge from Live data or the CAN bus monitor customizes it too. **⋮ › Reset to Auto** goes back.
+
+## Copying and sharing
+
+The **⋮** menu at the top right works on the whole dashboard of the car you're looking at:
+
+- **Copy from another car…** replaces it with a copy of another car's dashboard.
+- **Share** sends it as a small file through any app (messages, email, Drive).
+- **Save to a file** writes the same file wherever you choose.
+- **Import from a file** replaces this car's dashboard with one from a file, after showing what's in it.
+
+The file ends in `.redline-dash.json`. It holds pages, gauges and their warning levels, nothing about you or your car except the name you gave it. Gauges that use a custom PID or a CAN signal only work on a phone that has that PID or DBC file too; otherwise they stay empty.
 
 Only the page you're looking at is requested from the car. A page with a handful of gauges updates many times a second on a CAN car; that's why dashboards feel faster than the [Live data](Live-Data.md) list.
 
@@ -21,19 +46,19 @@ Each gauge can be **square** (one cell) or **wide** (two cells). Gauge ranges co
 
 ## Warning and alarm colours
 
-Every gauge can have a **warning** and an **alarm** threshold, entered in your display units. Above the warning value the gauge turns amber; above the alarm value it turns red. The defaults on the Drive page are RPM alarm at 6,000 and coolant warning at 104 °C (219 °F), alarm at 112 °C (234 °F).
+Every gauge can have a **warning** and an **alarm** threshold, entered in your display units. Above the warning value the gauge turns amber; above the alarm value it turns red. Auto sets coolant to warn at 104 °C (219 °F) and alarm at 112 °C (234 °F).
 
 These colours are only visual. For a sound or spoken warning, add an [alert](Alerts.md).
 
 ## Editing
 
-Tap the pencil icon to enter edit mode:
+Tap the pencil icon to enter edit mode (on an Auto dashboard it asks to customize first):
 
 - **Tap a gauge** to edit it: change the sensor (searchable; sensors your car doesn't report are marked), the style, square or wide, and the thresholds. **Move earlier** and **Later** reorder it; **Remove** deletes it.
 - **The bar along the bottom of each gauge** has arrows to move it earlier or later and an **✕** to remove it. **Undo remove** at the bottom of the page puts the last one back.
 - **Add gauge** appears at the end of the page.
 - **+ Page** adds a page. Tap the current page's chip to rename it.
-- **Rename page**, **Delete page** and **Reset layout** are at the bottom. Reset puts back the three default pages. Both ask first, because they can't be undone.
+- **Rename page**, **Delete page** and **Reset to Auto** are at the bottom. Delete and Reset ask first, because they can't be undone.
 
 Tap the check mark to finish. Outside edit mode, long-pressing a gauge also opens its editor.
 

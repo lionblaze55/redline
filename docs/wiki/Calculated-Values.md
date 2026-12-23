@@ -10,6 +10,10 @@ All calculations happen in metric units and are converted for display.
 
 If the car doesn't report barometric pressure, 101.3 kPa (sea level) is used. Negative values are vacuum. On J1939 trucks, boost comes straight from the IC1 message.
 
+### Estimated boost
+
+`calc.boostest` is for turbo cars that measure airflow but have no manifold pressure sensor, which is common on 1990s cars. Redline works the pressure out backwards from airflow, RPM, intake temperature, and the engine size and VE in the vehicle profile. Treat it as a rough guide: within 10–20% on boost, and too low at idle, where the engine breathes less efficiently than the calculation assumes. The Auto dashboard uses it when the car is marked as turbocharged and doesn't report manifold pressure.
+
 ## Air/fuel ratio
 
 `calc.afr` = lambda × the stoichiometric ratio for your fuel (14.7 petrol, 14.5 diesel, 9.8 E85, set in your [vehicle profile](Vehicle-Profiles.md)).
@@ -71,8 +75,8 @@ These come from the phone, not the car, so they work with any vehicle.
 | Key | What it is |
 |---|---|
 | `gps.speed` | Speed from GPS |
-| `gps.alt` | Altitude from GPS |
-| `baro.alt` | Altitude from the phone's barometer, anchored to GPS when there's a fix. Far steadier than GPS altitude. |
+| `gps.alt` | Altitude from GPS. On Android 14 and later this is height above sea level; older versions give GPS's own height, which can differ by tens of metres |
+| `baro.alt` | Altitude from the phone's barometer, lined up with GPS altitude. Far steadier than GPS. With GPS logging on it appears once GPS has a fix (or after 20 seconds without one) |
 | `calc.grade` | Road grade in %, positive uphill, over the last 80–400 m. Uses the barometer if the phone has one, otherwise GPS. |
 | `calc.speederror` | (OBD speed − GPS speed) ÷ GPS speed, above 15 km/h. Most cars read 2–5% high, as regulations allow over-reading but not under-reading. |
 | `accel.long` | Longitudinal acceleration in g (positive when speeding up) |

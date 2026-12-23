@@ -126,6 +126,8 @@ class ObdManager(
     private val alertRules: () -> List<AlertRule> = { emptyList() },
     private val dbc: () -> Dbc? = { null },
     private val onLinkChanged: (connected: Boolean, label: String) -> Unit = { _, _ -> },
+    /** Called once per connection when the sensor list and (if the car reports one) the VIN are known. */
+    private val onCarIdentified: (vin: String?, supported: Set<Int>, target: ConnectTarget) -> Unit = { _, _, _ -> },
 ) {
     private val _state = MutableStateFlow<ConnState>(ConnState.Disconnected)
     val state: StateFlow<ConnState> = _state.asStateFlow()
@@ -341,6 +343,7 @@ class ObdManager(
      */
     private suspend fun runConnection(target: ConnectTarget, reconnecting: Boolean, onUp: () -> Unit) {
         val s = settings()
+        _vehicle.value = null // the last car's VIN mustn't be mistaken for this one's
         _state.value = ConnState.Connecting(target, "Opening link", reconnecting)
         val t = transportFactory(target) { log(it) }
         transport = t
@@ -379,6 +382,7 @@ class ObdManager(
             _vehicle.value = it
             recorder?.vehicle = it.vin ?: ""
         }
+        onCarIdentified(_vehicle.value?.vin, info.supportedPids, target)
         pollLoop(sess)
     }
 
@@ -391,6 +395,8 @@ class ObdManager(
      *  - otherwise requests the planned PIDs (slow ones every 8th cycle, custom PIDs every 2nd);
      *  - reads battery voltage from the adapter every 4 s (every 1.5 s if it's on screen);
      *  - runs [derive] for calculated values.
+     * If three requests in a row go unanswered the car is treated as switched off: engine values are
+     * cleared and only one probe sensor is asked for until it answers again.
      * A dead link is detected either by an exception from the session or by the transport reporting
      * it is closed, and both end the loop with an exception so [connect] can reconnect.
      */
@@ -398,7 +404,19 @@ class ObdManager(
         var cycle = 0L
         var lastVoltage = 0L
         lastTick = System.currentTimeMillis()
-        var failures = 0
+        // Requests in a row the car hasn't answered, and whether we've decided it has gone quiet
+        // (ignition off). While quiet, only one sensor is asked for per cycle, as a probe.
+        var unanswered = 0
+        var quiet = false
+        fun answered(ok: Boolean) {
+            if (ok) {
+                unanswered = 0
+                if (quiet) { quiet = false; log("The car is answering again") }
+            } else if (++unanswered >= 3 && !quiet) {
+                quiet = true
+                carWentQuiet()
+            }
+        }
         while (currentCoroutineContext().isActive && !userDisconnect) {
             if (consoleMode) { delay(200); continue }
             if (sniffing) { sniffLoop(sess); continue }
@@ -413,22 +431,24 @@ class ObdManager(
                 continue
             }
 
-            var gotAny = false
             val now0 = System.currentTimeMillis()
             if (sess.isJ1939) {
                 livePids = null
                 val got = sess.pollJ1939()
-                if (got.isNotEmpty()) { publish(got); gotAny = true }
+                if (got.isNotEmpty()) publish(got)
+                answered(got.isNotEmpty())
             } else {
                 val plan = plan(keys, sess.supported)
                 livePids = (plan.fast + plan.slow).toSet()
-                val pids = plan.fast + if (cycle % 8 == 0L) plan.slow else emptyList()
+                val pids = if (quiet) listOfNotNull(plan.fast.firstOrNull() ?: plan.slow.firstOrNull())
+                    else plan.fast + if (cycle % 8 == 0L) plan.slow else emptyList()
                 if (pids.isNotEmpty()) {
                     val batches = if (sess.multiPid) batch(pids, sess.maxBatch) else pids.map { listOf(it) }
                     for (b in batches) {
                         if (consoleMode || userDisconnect || sniffing) break
                         val res = sess.queryPids(b)
-                        if (res.isNotEmpty()) gotAny = true
+                        answered(res.isNotEmpty())
+                        if (quiet) break
                         val time = System.currentTimeMillis()
                         val out = HashMap<String, Double>()
                         for ((pid, data) in res) {
@@ -442,16 +462,17 @@ class ObdManager(
                         if (time - lastTick > 1_000) derive()
                     }
                 }
-                if (plan.customs.isNotEmpty() && cycle % 2 == 0L) {
+                if (plan.customs.isNotEmpty() && cycle % 2 == 0L && !quiet) {
                     for (c in plan.customs) {
                         val data = sess.queryCustom(c.request, c.header) ?: continue
                         val v = runCatching { Expression.cached(c.equation).eval(data) }.getOrNull() ?: continue
-                        gotAny = true
                         publish(mapOf(c.key to v))
                         if (System.currentTimeMillis() - lastTick > 1_000) derive()
                     }
                 }
-                if (pids.isEmpty() && plan.customs.isEmpty()) gotAny = true
+                // A sensor that's no longer being asked for would otherwise sit in [values] at its last
+                // reading for ever, on gauges, in the broadcast and on the widget.
+                if (!quiet) dropUnpolled(livePids)
             }
             if (!sess.isJ1939 && (now0 - lastVoltage > 4_000 || (Calculated.VOLTAGE.key in keys && now0 - lastVoltage > 1_500))) {
                 sess.readVoltage()?.let { publish(mapOf(Calculated.VOLTAGE.key to it)) }
@@ -459,19 +480,30 @@ class ObdManager(
             }
             derive()
 
-            // Eight empty cycles in a row usually means the ignition was switched off. Log it once rather
-            // than every cycle.
-            if (!gotAny) {
-                failures++
-                if (failures == 8) log("No data from the car for a while (ignition off?)", LogLine.Kind.ERROR)
-            } else failures = 0
             if (!(transport?.isOpen ?: false)) throw IllegalStateException("Link closed")
 
             cycle++
             // Idle slowly when nothing is on screen; otherwise go straight into the next cycle (the adapter
             // is the bottleneck).
-            delay(if (keys.isEmpty()) 250 else 5)
+            delay(if (keys.isEmpty() || quiet) 250 else 5)
         }
+    }
+
+    /**
+     * The car has stopped answering, which nearly always means the ignition was switched off. Clear
+     * everything that came from the engine so gauges show "—" instead of the last reading, and so
+     * [derive] stops adding fuel and distance from it. Phone sensors, battery voltage and trip totals stay.
+     */
+    private fun carWentQuiet() {
+        log("The car has stopped answering (ignition off?)", LogLine.Kind.ERROR)
+        _values.update { v -> v.filterKeys { k -> !(k.startsWith("01.") || k.startsWith("custom.") || k.startsWith("j1939.") || k in ENGINE_DERIVED || k == Calculated.SPEED_ERROR.key) } }
+    }
+
+    /** Remove standard-PID readings that aren't in [live] (the PIDs being polled). Null means keep all. */
+    private fun dropUnpolled(live: Set<Int>?) {
+        if (live == null) return
+        fun stale(k: String) = k.startsWith("01.") && k.substring(3).toIntOrNull(16) !in live
+        _values.update { v -> if (v.keys.none(::stale)) v else v.filterKeys { !stale(it) } }
     }
 
     private fun ObdSession.adapterIsCan() = protocol.isCan && !isJ1939
@@ -548,6 +580,7 @@ class ObdManager(
             when {
                 k.startsWith("01.") -> k.substring(3).toIntOrNull(16)?.let { wanted += it }
                 k == Calculated.BOOST.key -> { wanted += 0x0B; wanted += 0x33 }
+                k == Calculated.BOOST_EST.key -> wanted.addAll(listOf(0x10, 0x0C, 0x0F, 0x33))
                 k == Calculated.AFR.key -> wanted += if (0x44 in supported) 0x44 else 0x24
                 k == Calculated.POWER.key || k == Calculated.MAF_EST.key -> needAir()
                 k == Calculated.TORQUE_EST.key -> { wanted += 0x62; wanted += 0x63 }
@@ -645,6 +678,14 @@ class ObdManager(
         val out = HashMap<String, Double>()
 
         v["01.0B"]?.let { map -> out[Calculated.BOOST.key] = map - (v["01.33"] ?: 101.3) }
+        // No manifold pressure sensor: turn airflow back into the pressure that would produce it
+        // (speed-density run backwards).
+        if (v["01.0B"] == null && (p.turbo || subscriptions.values.any { Calculated.BOOST_EST.key in it })) {
+            val air = v["01.10"]; val rpm = v["01.0C"]
+            if (air != null && rpm != null && rpm > 400 && p.displacementL > 0) {
+                out[Calculated.BOOST_EST.key] = SpeedDensity.mapKpa(air, rpm, v["01.0F"] ?: 25.0, p) - (v["01.33"] ?: 101.3)
+            }
+        }
         val lambda = v["01.44"] ?: v["01.24"]
         lambda?.let { out[Calculated.AFR.key] = it * fuel.stoich }
 
@@ -691,7 +732,9 @@ class ObdManager(
                 recorder?.record(now, k, x)
             }
         }
-        _values.update { old -> HashMap(old).apply { putAll(out) } }
+        // Calculated values whose inputs have gone (sensor no longer polled, engine off) go too.
+        val gone = if (live == null) emptySet() else ENGINE_DERIVED - out.keys
+        _values.update { old -> HashMap(old).apply { keys.removeAll(gone); putAll(out) } }
         checkAlerts(out, now)
     }
 
@@ -725,6 +768,17 @@ class ObdManager(
             out[Calculated.TRIP_DESCENT.key] = climb.descentM
         }
     }
+
+    private companion object {
+        /** Values [derive] works out from engine sensors; they disappear when their inputs do. */
+        val ENGINE_DERIVED = setOf(
+            Calculated.BOOST.key, Calculated.BOOST_EST.key, Calculated.AFR.key, Calculated.MAF_EST.key, Calculated.POWER.key,
+            Calculated.TORQUE_EST.key, Calculated.FUEL_RATE.key, Calculated.ECONOMY.key, Calculated.RANGE.key,
+        )
+    }
+
+    /** The id of the drive being recorded right now, or null. The Logs screen won't delete this one. */
+    val recordingId: String? get() = recorder?.id
 
     // ------------------------------------------------------------------ replay
 

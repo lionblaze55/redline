@@ -200,4 +200,23 @@ class FeaturesTest {
         assertEquals(8.5, metric.toCanonical(Quantity.ECONOMY, 8.5), 1e-9)
         assertTrue(!metric.inverted(Quantity.ECONOMY))
     }
+
+    @Test
+    fun `export leaves a gap where a sensor stopped being read`() {
+        val dir = java.nio.file.Files.createTempDirectory("exp").toFile()
+        val steady = LongArray(60) { it * 1000L }
+        // Read every second for 10 s, not at all for 40 s, then again.
+        val patchy = (LongArray(10) { it * 1000L } + LongArray(10) { 50_000L + it * 1000L })
+        val data = dev.redline.obd.core.data.SessionData(
+            dev.redline.obd.core.data.SessionSummary("e", 0, 60, 0.0, 0.0, 0.0, "", "", "", emptyList(), 0),
+            mapOf("a" to (steady to FloatArray(60) { 1f }), "b" to (patchy to FloatArray(20) { 2f })),
+        )
+        val out = java.io.File(dir, "o.csv")
+        dev.redline.obd.core.data.SessionStore(dir).exportWide(data, out, listOf(Triple("a", "A", { x: Double -> x }), Triple("b", "B", { x: Double -> x })), stepMs = 1000)
+        val rows = out.readLines().drop(1).map { it.split(',') }
+        assertEquals("2.000", rows[9][2]); assertEquals("2.000", rows[13][2])
+        assertEquals("gap", "", rows[30][2])
+        assertEquals("2.000", rows[52][2])
+        assertTrue(rows.all { it[1] == "1.000" })
+    }
 }

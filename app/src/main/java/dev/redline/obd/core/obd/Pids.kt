@@ -216,6 +216,12 @@ object Pids {
  */
 object Calculated {
     val BOOST = Metric("calc.boost", "Boost / vacuum", "Boost", Quantity.PRESSURE, -100.0, 200.0, 1, setOf(0x0B), category = "Calculated")
+    /**
+     * Boost worked out from airflow, RPM, intake temperature and engine size, for turbo cars whose ECU
+     * doesn't report manifold pressure (many 1990s cars measure airflow only). Rough: within 10–20%
+     * once on boost, and it reads low at idle.
+     */
+    val BOOST_EST = Metric("calc.boostest", "Boost (estimated from airflow)", "Boost est", Quantity.PRESSURE, -100.0, 200.0, 1, setOf(0x10, 0x0C), category = "Calculated")
     val FUEL_RATE = Metric("calc.fuelrate", "Fuel flow", "Fuel flow", Quantity.FUEL_RATE, 0.0, 40.0, 2, category = "Calculated")
     val ECONOMY = Metric("calc.economy", "Instant fuel economy", "Economy", Quantity.ECONOMY, 0.0, 30.0, 1, category = "Calculated")
     val AFR = Metric("calc.afr", "Commanded air/fuel ratio", "AFR", Quantity.AFR, 9.0, 20.0, 1, setOf(0x44), category = "Calculated")
@@ -243,7 +249,7 @@ object Calculated {
     val G_LAT = Metric("accel.lat", "Cornering (lateral)", "Lateral G", Quantity.ACCEL, -1.2, 1.2, 2, category = "Phone sensors")
     val OIL_PRESSURE = Metric("j1939.oilpress", "Engine oil pressure (J1939)", "Oil press", Quantity.PRESSURE, 0.0, 700.0, 0, category = "Heavy duty (J1939)")
 
-    val ALL = listOf(BOOST, FUEL_RATE, ECONOMY, AFR, POWER, MAF_EST, RANGE, TORQUE_EST, VOLTAGE, TRIP_DISTANCE, TRIP_FUEL, TRIP_ECONOMY, TRIP_TIME, TRIP_AVG_SPEED,
+    val ALL = listOf(BOOST, BOOST_EST, FUEL_RATE, ECONOMY, AFR, POWER, MAF_EST, RANGE, TORQUE_EST, VOLTAGE, TRIP_DISTANCE, TRIP_FUEL, TRIP_ECONOMY, TRIP_TIME, TRIP_AVG_SPEED,
         TRIP_CLIMB, TRIP_DESCENT, GPS_SPEED, GPS_ALT, BARO_ALT, GRADE, SPEED_ERROR, G_LONG, G_LAT, OIL_PRESSURE)
 
     /** Values that come from the phone rather than the car. */

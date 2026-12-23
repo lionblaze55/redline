@@ -4,6 +4,7 @@ import android.content.Context
 import dev.redline.obd.core.can.Dbc
 import dev.redline.obd.core.data.AlertRule
 import dev.redline.obd.core.data.AppSettings
+import dev.redline.obd.core.data.AutoDash
 import dev.redline.obd.core.data.VehicleProfile
 import dev.redline.obd.core.data.CustomPid
 import dev.redline.obd.core.data.DashPage
@@ -23,8 +24,8 @@ import java.util.UUID
 
 /**
  * Everything the user configures, persisted in the "redline" SharedPreferences file:
- * settings (one key per field), and dashboard pages, custom PIDs, vehicle profiles and alert rules
- * (each a JSON array under one key). The loaded DBC file is kept as filesDir/current.dbc.
+ * settings (one key per field), custom PIDs, vehicle profiles and alert rules (each a JSON array
+ * under one key), and one dashboard per vehicle. The loaded DBC file is kept as filesDir/current.dbc.
  *
  * Each kind of data is exposed as a StateFlow, so Compose screens and the ObdManager always see
  * the latest value, and every setter writes through to disk immediately.
@@ -39,14 +40,17 @@ class Store(private val context: Context) {
     private val _settings = MutableStateFlow(loadSettings())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
-    private val _pages = MutableStateFlow(loadPages())
+    private val _pages = MutableStateFlow<List<DashPage>>(emptyList())
+    /** The active vehicle's dashboard (see "dashboards" below). */
     val pages: StateFlow<List<DashPage>> = _pages.asStateFlow()
+    private val _dashIsAuto = MutableStateFlow(true)
 
     private val _custom = MutableStateFlow(loadCustom())
     val customPids: StateFlow<List<CustomPid>> = _custom.asStateFlow()
 
     /** Change settings with a copy function, e.g. `store.update { it.copy(imperial = false) }`. */
     fun update(f: (AppSettings) -> AppSettings) {
+        val before = _settings.value.activeProfile
         val s = f(_settings.value)
         _settings.value = s
         prefs.edit().apply {
@@ -86,6 +90,7 @@ class Store(private val context: Context) {
             putBoolean("checkUpdatesOnLaunch", s.checkUpdatesOnLaunch)
             putBoolean("updatePopup", s.updatePopup)
         }.apply()
+        if (s.activeProfile != before) refreshDash()
     }
 
     private inline fun <reified E : Enum<E>> enumPref(key: String, def: E): E =
@@ -136,77 +141,119 @@ class Store(private val context: Context) {
         )
     }
 
-    // ------------------------------------------------------------------ dashboards
+    // ------------------------------------------------------------------ dashboards (one per vehicle)
 
-    /** Save dashboard pages: [{id, name, tiles: [{id, key, style, wide, warn?, alarm?}]}]. */
-    fun setPages(p: List<DashPage>) {
-        _pages.value = p
-        val arr = JSONArray()
-        for (page in p) {
-            val tiles = JSONArray()
-            for (t in page.tiles) tiles.put(JSONObject().apply {
-                put("id", t.id); put("key", t.key); put("style", t.style.name); put("wide", t.wide)
-                t.warn?.let { put("warn", it) }; t.alarm?.let { put("alarm", it) }
-            })
-            arr.put(JSONObject().apply { put("id", page.id); put("name", page.name); put("tiles", tiles) })
-        }
-        prefs.edit().putString("pages", arr.toString()).apply()
+    /**
+     * Each vehicle profile has its own dashboard. It starts on Auto (pages built by [AutoDash] from
+     * the sensors that car reported the last time it was connected) and becomes a stored, editable
+     * layout once customized. [pages] is always the active vehicle's dashboard; switching vehicle
+     * switches it.
+     *
+     * Stored as two JSON objects keyed by profile id: "dashboards" (customized layouts only) and
+     * "detected" (supported PIDs last seen, which Auto is built from).
+     */
+    private val customDash: MutableMap<String, List<DashPage>> = loadCustomDash()
+    private val detected: MutableMap<String, Set<Int>> = loadDetected()
+    /** Sensors of the simulator while it's connected. Never saved, so it can't overwrite a real car's. */
+    private var simulated: Set<Int>? = null
+
+    /** True while the active vehicle's dashboard is the Auto one. */
+    val dashIsAuto: StateFlow<Boolean> get() = _dashIsAuto
+
+    private fun autoPages(p: VehicleProfile, live: Boolean) =
+        AutoDash.build((if (live) simulated else null) ?: detected[p.id], p)
+
+    /** The dashboard of any vehicle, customized or Auto. */
+    @Synchronized fun pagesFor(profileId: String): List<DashPage> {
+        val p = _profiles.value.firstOrNull { it.id == profileId } ?: return emptyList()
+        return customDash[p.id] ?: autoPages(p, live = p.id == activeProfile().id)
     }
 
-    private fun loadPages(): List<DashPage> {
-        val raw = prefs.getString("pages", null) ?: return defaultPages()
-        return runCatching {
-            val arr = JSONArray(raw)
-            (0 until arr.length()).map { i ->
-                val o = arr.getJSONObject(i)
-                val ta = o.getJSONArray("tiles")
-                DashPage(o.getString("id"), o.getString("name"), (0 until ta.length()).map { j ->
-                    val t = ta.getJSONObject(j)
-                    Tile(
-                        id = t.getString("id"), key = t.getString("key"),
-                        style = runCatching { TileStyle.valueOf(t.getString("style")) }.getOrDefault(TileStyle.DIAL),
-                        wide = t.optBoolean("wide"),
-                        warn = if (t.has("warn")) t.getDouble("warn") else null,
-                        alarm = if (t.has("alarm")) t.getDouble("alarm") else null,
-                    )
-                })
+    @Synchronized private fun refreshDash() {
+        val p = activeProfile()
+        val custom = customDash[p.id]
+        _dashIsAuto.value = custom == null
+        _pages.value = custom ?: autoPages(p, live = true)
+    }
+
+    private fun saveDash() {
+        val o = JSONObject()
+        for ((id, pages) in customDash) o.put(id, DashFile.pagesToJson(pages))
+        prefs.edit().putString("dashboards", o.toString()).apply()
+    }
+
+    /**
+     * Save the active vehicle's dashboard. If it was on Auto, this is what customizes it: from now
+     * on it's a stored layout that no longer follows the detected sensors.
+     */
+    @Synchronized fun setPages(p: List<DashPage>) {
+        customDash[activeProfile().id] = p
+        saveDash(); refreshDash()
+    }
+
+    /** Turn the Auto layout into this vehicle's own editable copy. */
+    @Synchronized fun customizeDash() { if (_dashIsAuto.value) setPages(DashFile.copy(_pages.value)) }
+
+    /** Drop the active vehicle's customized layout and go back to Auto. */
+    @Synchronized fun resetDashToAuto() {
+        customDash.remove(activeProfile().id)
+        saveDash(); refreshDash()
+    }
+
+    /** Replace the active vehicle's dashboard with a copy of another vehicle's. */
+    @Synchronized fun copyDashFrom(profileId: String) {
+        val src = pagesFor(profileId)
+        if (src.isNotEmpty()) setPages(DashFile.copy(src))
+    }
+
+    /**
+     * Called when a car has been connected and its sensor list read. Auto dashboards are rebuilt
+     * from it. With [remember] false (the simulator) it only lasts until [clearSimulated].
+     */
+    @Synchronized fun setDetected(supported: Set<Int>, remember: Boolean = true) {
+        if (remember) {
+            simulated = null
+            val id = activeProfile().id
+            if (detected[id] != supported) {
+                detected[id] = supported
+                val o = JSONObject()
+                for ((k, v) in detected) o.put(k, JSONArray(v.sorted()))
+                prefs.edit().putString("detected", o.toString()).apply()
             }
-        }.getOrElse { defaultPages() }
+        } else simulated = supported
+        refreshDash()
+    }
+
+    @Synchronized fun clearSimulated() { if (simulated != null) { simulated = null; refreshDash() } }
+
+    /**
+     * Layouts by profile id. Versions before 0.5.0 had one dashboard for every vehicle ("pages");
+     * it becomes the dashboard of the vehicle that was active, and the others start on Auto.
+     */
+    private fun loadCustomDash(): MutableMap<String, List<DashPage>> {
+        val out = HashMap<String, List<DashPage>>()
+        val raw = prefs.getString("dashboards", null)
+        if (raw != null) runCatching {
+            val o = JSONObject(raw)
+            for (id in o.keys()) runCatching { out[id] = DashFile.pagesFromJson(o.getJSONArray(id)) }
+        } else prefs.getString("pages", null)?.let { legacy ->
+            runCatching { out[prefs.getString("activeProfile", "default") ?: "default"] = DashFile.pagesFromJson(JSONArray(legacy)) }
+        }
+        return out
+    }
+
+    private fun loadDetected(): MutableMap<String, Set<Int>> {
+        val out = HashMap<String, Set<Int>>()
+        runCatching {
+            val o = JSONObject(prefs.getString("detected", null) ?: return out)
+            for (id in o.keys()) { val a = o.getJSONArray(id); out[id] = (0 until a.length()).map { a.getInt(it) }.toSet() }
+        }
+        return out
     }
 
     companion object {
         /** Short random id for pages, tiles, PIDs and rules. Only needs to be unique within this install. */
         fun newId() = UUID.randomUUID().toString().take(8)
-
-        /** The three pages a new install starts with: Drive, Engine and Trip. */
-        fun defaultPages(): List<DashPage> = listOf(
-            DashPage(newId(), "Drive", listOf(
-                Tile(newId(), "01.0C", TileStyle.DIAL, alarm = 6000.0),
-                Tile(newId(), "01.0D", TileStyle.DIAL),
-                Tile(newId(), "calc.boost", TileStyle.DIAL),
-                Tile(newId(), "01.05", TileStyle.BAR, warn = 104.0, alarm = 112.0),
-                Tile(newId(), "calc.economy", TileStyle.DIGITAL),
-                Tile(newId(), "adapter.voltage", TileStyle.DIGITAL),
-            )),
-            DashPage(newId(), "Engine", listOf(
-                Tile(newId(), "01.04", TileStyle.BAR),
-                Tile(newId(), "01.11", TileStyle.BAR),
-                Tile(newId(), "01.0E", TileStyle.DIGITAL),
-                Tile(newId(), "01.0F", TileStyle.DIGITAL),
-                Tile(newId(), "01.06", TileStyle.GRAPH, wide = true),
-                Tile(newId(), "01.10", TileStyle.DIGITAL),
-                Tile(newId(), "01.07", TileStyle.DIGITAL),
-            )),
-            DashPage(newId(), "Trip", listOf(
-                Tile(newId(), "trip.distance", TileStyle.DIGITAL),
-                Tile(newId(), "trip.time", TileStyle.DIGITAL),
-                Tile(newId(), "trip.economy", TileStyle.DIGITAL),
-                Tile(newId(), "trip.avgspeed", TileStyle.DIGITAL),
-                Tile(newId(), "trip.fuel", TileStyle.DIGITAL),
-                Tile(newId(), "calc.fuelrate", TileStyle.DIGITAL),
-                Tile(newId(), "01.0D", TileStyle.GRAPH, wide = true),
-            )),
-        )
     }
 
     // ------------------------------------------------------------------ custom PIDs
@@ -255,8 +302,16 @@ class Store(private val context: Context) {
             put("ve", p.volumetricEfficiency); put("tank", p.tankL); put("weight", p.weightKg); put("cda", p.cdA)
             put("crr", p.rollingResistance); put("vin", p.vin)
             put("fuelFactor", p.fuelModelFactor); put("fuelBaseline", p.fuelBaseline)
+            put("turbo", p.turbo); put("year", p.year); put("spec", p.spec)
         })
         prefs.edit().putString("profiles", arr.toString()).apply()
+        // A deleted vehicle takes its dashboard with it; a changed one (turbo ticked) may change Auto.
+        synchronized(this) {
+            val ids = l.map { it.id }.toSet()
+            if (customDash.keys.retainAll(ids)) saveDash()
+            detected.keys.retainAll(ids)
+        }
+        refreshDash()
     }
 
     /**
@@ -277,6 +332,7 @@ class Store(private val context: Context) {
                         tankL = o.optDouble("tank", 60.0), weightKg = o.optDouble("weight", 1500.0),
                         cdA = o.optDouble("cda", 0.65), rollingResistance = o.optDouble("crr", 0.015), vin = o.optString("vin"),
                         fuelModelFactor = o.optDouble("fuelFactor", 1.0), fuelBaseline = o.optString("fuelBaseline"),
+                        turbo = o.optBoolean("turbo"), year = o.optInt("year"), spec = o.optString("spec"),
                     )
                 }
             }.getOrNull()
@@ -337,4 +393,7 @@ class Store(private val context: Context) {
     private fun loadDbc(): Dbc? = runCatching {
         if (!dbcFile.exists()) null else Dbc.parse(prefs.getString("dbcName", "DBC") ?: "DBC", dbcFile.readText())
     }.getOrNull()
+
+    // Everything the dashboard depends on is loaded by now.
+    init { refreshDash() }
 }

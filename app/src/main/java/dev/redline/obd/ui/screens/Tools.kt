@@ -117,10 +117,14 @@ fun VehiclesContent(app: RedlineApp) {
     val profiles by app.store.profiles.collectAsState()
     val settings by app.store.settings.collectAsState()
     var editing by remember { mutableStateOf<VehicleProfile?>(null) }
+    // Picker open: Unit-like marker for a new car, or the profile whose details are being re-picked.
+    var picking by remember { mutableStateOf(false) }
+    var repick by remember { mutableStateOf<VehicleProfile?>(null) }
+    val fmtUnits = remember(settings) { UnitFormatter(settings) }
     val vin = app.obd.vehicle.collectAsState().value?.vin
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Text(
-            "Profiles hold the figures the ECU doesn't report: engine size for estimating airflow on cars without a MAF sensor, tank size for range, and weight and drag for the dyno.",
+            "Each car has its own dashboard and its own figures for the things the ECU doesn't report: engine size, tank size, weight and drag. Pick your car from the list and they're filled in for you.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp, 8.dp),
         )
         Panel(padding = false) {
@@ -131,7 +135,7 @@ fun VehiclesContent(app: RedlineApp) {
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(p.name, style = MaterialTheme.typography.bodyLarge)
-                        Text("${fmt1(p.displacementL)} L · ${p.fuelType.label} · ${p.weightKg.toInt()} kg · ${p.tankL.toInt()} L tank",
+                        Text(p.spec.ifBlank { "${fmt1(p.displacementL)} L · ${p.fuelType.label} · ${p.weightKg.toInt()} kg · ${p.tankL.toInt()} L tank" },
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     TextButton(onClick = { editing = p }) { Text("Edit") }
@@ -139,7 +143,7 @@ fun VehiclesContent(app: RedlineApp) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        Button(onClick = { editing = VehicleProfile(Store.newId(), "New car", vin = vin ?: "") }) { Text("Add vehicle") }
+        Button(onClick = { picking = true }) { Text("Add vehicle") }
         Spacer(Modifier.height(24.dp))
     }
     editing?.let { p ->
@@ -147,13 +151,30 @@ fun VehiclesContent(app: RedlineApp) {
             app.store.setProfiles(if (profiles.any { it.id == np.id }) profiles.map { if (it.id == np.id) np else it } else profiles + np)
             app.store.update { it.copy(activeProfile = np.id) }
             editing = null
-        }, onDelete = if (profiles.size > 1) ({ app.store.setProfiles(profiles.filter { it.id != p.id }); editing = null }) else null)
+        }, onDelete = if (profiles.size > 1) ({ app.store.setProfiles(profiles.filter { it.id != p.id }); editing = null }) else null,
+            onRepick = { repick = p; editing = null })
+    }
+    if (picking || repick != null) {
+        val base = repick
+        VehiclePickerDialog(fmtUnits, vin ?: "", base = base, onDismiss = { picking = false; repick = null }, onPicked = { np ->
+            app.store.setProfiles(if (base != null) profiles.map { if (it.id == np.id) np else it } else profiles + np)
+            app.store.update { it.copy(activeProfile = np.id) }
+            picking = false; repick = null
+        }, onManual = {
+            editing = base ?: VehicleProfile(Store.newId(), "New car", vin = vin ?: "")
+            picking = false; repick = null
+        })
     }
 }
 
 @Composable
-private fun ProfileDialog(p: VehicleProfile, isNew: Boolean, onDismiss: () -> Unit, onSave: (VehicleProfile) -> Unit, onDelete: (() -> Unit)?) {
+private fun ProfileDialog(
+    p: VehicleProfile, isNew: Boolean, onDismiss: () -> Unit, onSave: (VehicleProfile) -> Unit, onDelete: (() -> Unit)?, onRepick: () -> Unit,
+) {
     var name by remember { mutableStateOf(p.name) }
+    var turbo by remember { mutableStateOf(p.turbo) }
+    // Cars chosen from the list already have sensible figures, so those start folded away.
+    var details by remember { mutableStateOf(p.spec.isBlank()) }
     var fuel by remember { mutableStateOf(p.fuelType) }
     var disp by remember { mutableStateOf(fmt1(p.displacementL)) }
     var ve by remember { mutableStateOf((p.volumetricEfficiency * 100).toInt().toString()) }
@@ -170,7 +191,15 @@ private fun ProfileDialog(p: VehicleProfile, isNew: Boolean, onDismiss: () -> Un
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
+                if (p.spec.isNotBlank()) Text(p.spec, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = onRepick) { Text(if (p.spec.isBlank()) "Choose from the list of cars" else "Choose a different car") }
+                if (!details) TextButton(onClick = { details = true }) { Text("Edit details") }
+                if (details) {
                 Segmented(FuelType.entries, fuel, { it.label }) { fuel = it }
+                Row(Modifier.fillMaxWidth().clickable { turbo = !turbo }, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Turbo or supercharged", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    androidx.compose.material3.Switch(turbo, { turbo = it })
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     num("Engine (L)", disp, { disp = it }, Modifier.weight(1f))
                     num("VE %", ve, { ve = it }, Modifier.weight(1f))
@@ -186,7 +215,8 @@ private fun ProfileDialog(p: VehicleProfile, isNew: Boolean, onDismiss: () -> Un
                 Text("Weight should include driver and fuel. VE is only used when the car has no MAF sensor; 80–85 % suits most engines. " +
                     "Drag area and rolling resistance feed the dyno and expected fuel use: a typical saloon is about 0.65 m² and 0.012–0.015.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (factor != 1.0) Row(verticalAlignment = Alignment.CenterVertically) {
+                }
+                if (details && factor != 1.0) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Fuel model calibrated ×${String.format(Locale.US, "%.2f", factor)}", Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onClick = { factor = 1.0 }) { Text("Reset") }
@@ -196,7 +226,7 @@ private fun ProfileDialog(p: VehicleProfile, isNew: Boolean, onDismiss: () -> Un
         confirmButton = {
             TextButton(onClick = {
                 onSave(p.copy(
-                    name = name.ifBlank { "My car" }, fuelType = fuel,
+                    name = name.ifBlank { "My car" }, fuelType = fuel, turbo = turbo,
                     displacementL = disp.toDoubleOrNull() ?: p.displacementL,
                     volumetricEfficiency = (ve.toDoubleOrNull() ?: 85.0) / 100,
                     tankL = tank.toDoubleOrNull() ?: p.tankL, weightKg = weight.toDoubleOrNull() ?: p.weightKg,
