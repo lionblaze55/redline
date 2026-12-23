@@ -26,8 +26,15 @@ jobs:
       - name: Docs (wiki links, generated sensor reference)
         run: python3 tools/check_docs.py
 
-      - name: Unit tests (parser, protocols, simulator)
-        run: ./gradlew :app:testDebugUnitTest
+      # The store and dashboard tests run on Robolectric, which downloads an Android runtime (about
+      # 150 MB) the first time. Keep it between runs, and try once more if the download fails.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      - name: Unit tests (parser, protocols, simulator, store)
+        run: ./gradlew :app:testDebugUnitTest || ./gradlew :app:testDebugUnitTest
 
       - name: Lint and release APK
         run: ./gradlew :app:lintDebug :app:assembleRelease
