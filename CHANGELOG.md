@@ -4,6 +4,20 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+### Added
+- Tap a gauge on the dashboard to see its full name and what it measures.
+
+### Changed
+- Gauge labels are written out in words: "Intake air temp" and "Long fuel trim" rather than "IAT" and "LTFT B1", "O2 before cat" rather than "O2 B1S1". Labels can run to two lines.
+- Speedometer error is averaged over moments at a steady speed above 30 km/h. It used to compare single readings, which showed errors of 20% or more while accelerating or braking.
+
+### Fixed
+- Gauges kept showing old readings while nothing was coming from the car, for example during a trouble-code scan or a stalled Bluetooth link. They now clear after 8 seconds and come back when the car answers.
+- Speedometer error compared GPS with a speed reading that could be many seconds old, and showed figures like 330%.
+- The phone's barometer reads higher at speed, which made braking look like a steep descent (a 20% downgrade in one log) and added false climb to every drive. The effect is now measured against GPS on each drive and removed.
+- Estimated boost showed a burst of pressure when the throttle snapped open, even on engines without a turbo.
+- Fuel flow and engine power showed small readings with the ignition on and the engine stopped.
+
 ## [0.5.1] - 2026-12-23
 
 ### Added

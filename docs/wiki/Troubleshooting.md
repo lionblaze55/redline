@@ -40,6 +40,8 @@
 
 **"No data from the car for a while"** in the log usually means the ignition was switched off.
 
+**Gauges go blank for a while and then come back.** Redline clears a reading rather than leave an old one on screen. That happens when nothing has come back from the car for 8 seconds: while trouble codes are being read or cleared, while the adapter console is open, or when the Bluetooth link stalls. The log says "Nothing from the car for 8 s". If it happens while you are only driving, the adapter is losing its connection; see Connection drops below.
+
 **Fuel economy or range looks wrong.** Check your [vehicle profile](Vehicle-Profiles.md): fuel type, and engine size on cars without a MAF sensor. Economy is calculated from airflow, so a dirty MAF sensor affects it too.
 
 **The speed reads differently from GPS.** That's your speedometer's error. Most cars read 2–5% high. The *Speedometer error* value shows yours.

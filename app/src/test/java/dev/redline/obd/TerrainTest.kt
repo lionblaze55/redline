@@ -14,6 +14,7 @@ import dev.redline.obd.core.perf.Dyno
 import dev.redline.obd.core.perf.DriveAnalysis
 import dev.redline.obd.core.perf.FuelModel
 import dev.redline.obd.core.perf.GradeEstimator
+import dev.redline.obd.core.perf.SpeedPressureFit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -182,5 +183,50 @@ class TerrainTest {
         assertTrue(part.fuelPartial && part.deviation.isNaN())
         val full = DriveAnalysis.of(SessionData(summary, mapOf(speed, "01.10" to (t to FloatArray(n) { 10f }))), car)
         assertTrue(!full.fuelPartial && !full.deviation.isNaN())
+    }
+
+    // A flat road driven as stop, 90 km/h, stop... In the car the barometer reads k·v² too high.
+    private fun stopAndGo(n: Int) = FloatArray(n) { val p = it % 120; (when { p < 20 -> p / 20f; p < 80 -> 1f; p < 100 -> (100 - p) / 20f; else -> 0f }) * 90f }
+
+    @Test
+    fun `the barometer's rise with speed is measured against GPS and removed`() {
+        val n = 900
+        val rnd = Random(4)
+        val speed = stopAndGo(n)
+        val fit = SpeedPressureFit()
+        var changedAtSpeed = false
+        for (i in 0 until n) {
+            val v = speed[i] / 3.6
+            val before = fit.k
+            fit.learn(v, 200 + 0.022 * v * v, 230 + rnd.nextDouble(-4.0, 4.0))
+            if (fit.k != before && v >= 3) changedAtSpeed = true
+        }
+        assertEquals(0.022, fit.k, 0.004)
+        assertTrue("the applied figure only moves while stopped", !changedAtSpeed)
+        assertEquals(200.0, fit.correct(200 + 0.022 * 625, 25.0), 2.5)
+    }
+
+    @Test
+    fun `speeding up and slowing down on a flat road isn't counted as climbing`() {
+        val n = 900
+        val rnd = Random(5)
+        val t = LongArray(n) { it * 1000L }
+        val speed = stopAndGo(n)
+        val baro = FloatArray(n) { val v = speed[it] / 3.6; (200 + 0.022 * v * v).toFloat() }
+        val gps = FloatArray(n) { 230f + rnd.nextDouble(-4.0, 4.0).toFloat() }
+        val summary = SessionSummary("s", 0, n.toLong(), 12.0, 0.0, 90.0, "", "", "", emptyList(), 0)
+        val series = mapOf("01.0D" to (t to speed), "baro.raw" to (t to baro))
+        val without = DriveAnalysis.of(SessionData(summary, series), car)
+        val with = DriveAnalysis.of(SessionData(summary, series + ("gps.alt" to (t to gps))), car)
+        assertTrue("uncorrected ${without.climbM}", without.climbM > 80)
+        assertTrue("corrected ${with.climbM}", with.climbM < 20)
+    }
+
+    @Test
+    fun `no correction is made from a drive at one steady speed`() {
+        val fit = SpeedPressureFit()
+        for (i in 0 until 600) fit.learn(25.0, 300.0 + i * 0.1, 320.0 + i * 0.1 + (i % 7))
+        fit.adoptNow()
+        assertEquals(0.0, fit.k, 0.0)
     }
 }

@@ -146,6 +146,7 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
     var removed by remember { mutableStateOf<Triple<String, Int, Tile>?>(null) }
     LaunchedEffect(editing) { if (!editing) removed = null }
     var editTile by remember { mutableStateOf<Pair<Int, Tile?>?>(null) } // page index, tile (null = new)
+    var explain by remember { mutableStateOf<dev.redline.obd.core.obd.Metric?>(null) } // gauge tapped: say what it is
     var renamePage by remember { mutableStateOf<Int?>(null) }
     var confirmTripReset by remember { mutableStateOf(false) }
     var confirmDeletePage by remember { mutableStateOf(false) }
@@ -163,6 +164,20 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         CarBar(app, editing, onEdit = { if (isAuto) confirmCustomize = true else editing = !editing })
+        explain?.let { m ->
+            // Tile labels are short, so a tap spells out the full name and what the number means.
+            AlertDialog(
+                onDismissRequest = { explain = null },
+                title = { Text(m.name) },
+                text = {
+                    Text(dev.redline.obd.core.obd.Glossary.explain(m.key)
+                        ?: if (m.key.startsWith("custom.")) "A custom PID you added under More › Custom PIDs."
+                        else if (m.key.startsWith("can.")) "A signal read from the car's CAN bus using your DBC file."
+                        else "A value reported by the car.")
+                },
+                confirmButton = { TextButton(onClick = { explain = null }) { Text("Close") } },
+            )
+        }
         if (confirmCustomize) AlertDialog(
             onDismissRequest = { confirmCustomize = false },
             title = { Text("Customize this dashboard?") },
@@ -220,7 +235,7 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
                 Box(Modifier.aspectRatio(if (t.wide) 2.1f else 1f)) {
                     if (model != null) GaugeTile(
                         model, t.style, Modifier.fillMaxSize(),
-                        onClick = { if (editing) editTile = pageIdx to t },
+                        onClick = { if (editing) editTile = pageIdx to t else explain = model.metric },
                         onLongClick = { if (isAuto) confirmCustomize = true else editTile = pageIdx to t },
                     )
                     if (editing) {

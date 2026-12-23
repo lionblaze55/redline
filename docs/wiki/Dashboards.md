@@ -63,6 +63,10 @@ Tap the pencil icon to enter edit mode (on an Auto dashboard it asks to customiz
 
 Tap the check mark to finish. Outside edit mode, long-pressing a gauge also opens its editor.
 
+## What a gauge means
+
+Gauge labels are short. Tap any gauge (outside edit mode) to see its full name and a sentence or two on what it measures and what a normal reading looks like.
+
 You can also add sensors from other screens: **Add to dashboard** in [Live data](Live-Data.md), and the add button on DBC signals in the [CAN bus monitor](CAN-Bus-and-DBC.md). Both add to your first page.
 
 ## Dashboard mode

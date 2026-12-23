@@ -77,6 +77,59 @@ class AltitudeDestepper(private val maxStepM: Double = 15.0) {
 }
 
 /**
+ * Takes the car's speed out of barometer altitude.
+ *
+ * Air moving over a car changes the pressure inside it, by an amount that grows with the square of
+ * speed. In the cars this was measured in, the phone's barometer read 13–16 m (40–50 ft) higher at
+ * 55 mph than at rest. Uncorrected, every stop from speed looks like a short steep descent (one
+ * log showed a 20% downgrade that was really about 7%) and every pull-away like a climb.
+ *
+ * The size of the effect depends on the car, the windows and the fan, so it is measured rather
+ * than assumed: GPS altitude is noisy but doesn't care about speed, so fitting
+ * (barometer − GPS) = a + k·v² over a drive gives k. [learn] feeds one sample a second; [correct]
+ * removes k·v² from a reading. [forget] below 1 lets k follow a window being opened; 1 fits a whole
+ * recorded drive at once.
+ *
+ * While learning live, the k that [correct] uses only changes when the car is nearly stopped. At
+ * rest k·v² is zero whatever k is, so the corrected altitude never jumps because the estimate moved.
+ */
+class SpeedPressureFit(private val forget: Double = 0.9995) {
+    private var w = 0.0; private var sq = 0.0; private var sy = 0.0; private var sqq = 0.0; private var sqy = 0.0
+    private var lastGps = Double.NaN
+    /** Metres of false altitude per (m/s)² of speed, as currently applied. 0 until enough is known. */
+    var k = 0.0; private set
+
+    /** The best fit so far, or NaN before there are a minute of samples over a real spread of speeds. */
+    val fit: Double get() {
+        if (w < 60) return Double.NaN
+        val mq = sq / w
+        val variance = sqq / w - mq * mq
+        if (variance < 60.0 * 60.0) return Double.NaN // e.g. all town speeds, or all one motorway speed
+        return ((sqy / w - mq * sy / w) / variance).coerceIn(-MAX_K, MAX_K)
+    }
+
+    /** One sample: speed in m/s, raw barometer altitude and GPS altitude in metres. */
+    fun learn(speedMs: Double, baroM: Double, gpsM: Double) {
+        if (speedMs.isNaN() || baroM.isNaN() || gpsM.isNaN()) return
+        // GPS altitude that hasn't changed is the last fix repeated (signal lost), not a new measurement.
+        if (gpsM == lastGps) { adopt(speedMs); return }
+        lastGps = gpsM
+        val q = speedMs * speedMs; val y = baroM - gpsM
+        w = w * forget + 1; sq = sq * forget + q; sy = sy * forget + y; sqq = sqq * forget + q * q; sqy = sqy * forget + q * y
+        adopt(speedMs)
+    }
+
+    private fun adopt(speedMs: Double) { if (speedMs < 3) fit.let { if (!it.isNaN()) k = it } }
+
+    /** Use the fit as it stands, at any speed. For recorded drives, after feeding every sample. */
+    fun adoptNow() { fit.let { if (!it.isNaN()) k = it } }
+
+    fun correct(baroM: Double, speedMs: Double): Double = if (speedMs.isNaN()) baroM else baroM - k * speedMs * speedMs
+
+    private companion object { const val MAX_K = 0.05 }
+}
+
+/**
  * Live road grade (%) from a stream of (cumulative distance, altitude) points. Grade is the
  * altitude change over the last 80–400 m of travel, so it reacts within a few seconds at road
  * speeds but isn't thrown about by single noisy fixes. While the car is stopped the last grade is
@@ -269,9 +322,21 @@ data class DriveAnalysis(
             val n = (endMs / 1000).toInt() + 1
             val v = DoubleArray(n) { sampleAt(speed, it * 1000L, hold = true) / 3.6 }
             val destep = AltitudeDestepper()
+            // Barometer readings rise with speed (see SpeedPressureFit); GPS altitude, where the drive has
+            // it, shows by how much.
+            val cabin = SpeedPressureFit(forget = 1.0)
+            val gpsAlt = data.series[GPS_ALT]?.takeIf { baro != null && it.first.size >= 60 }
+            if (gpsAlt != null) {
+                for (i in 0 until n) {
+                    val ms = i * 1000L
+                    if (ms < gpsAlt.first.first() || ms > gpsAlt.first.last() || ms < baro!!.first.first() || ms > baro.first.last()) continue
+                    cabin.learn(v[i], sampleAt(baro, ms, hold = false), sampleAt(gpsAlt, ms, hold = false))
+                }
+                cabin.adoptNow()
+            }
             val alt = DoubleArray(n) {
                 if (altSeries == null) Double.NaN
-                else sampleAt(altSeries, it * 1000L, hold = false).let { a -> if (baro != null) destep.add(a) else a }
+                else sampleAt(altSeries, it * 1000L, hold = false).let { a -> if (baro != null) cabin.correct(destep.add(a), v[it]) else a }
             }
             val rpm = data.series[RPM]
             val engineOn = BooleanArray(n) { i -> if (rpm != null) sampleAt(rpm, i * 1000L, hold = true) > 300 else v[i] > 0.3 }

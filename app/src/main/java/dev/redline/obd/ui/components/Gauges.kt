@@ -318,7 +318,9 @@ fun TileLabel(text: String, modifier: Modifier = Modifier) {
     val c = LocalGauge.current
     Text(
         text.uppercase(Locale.getDefault()), modifier, fontSize = 11.sp, color = c.muted,
-        fontWeight = FontWeight.Medium, letterSpacing = 1.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        fontWeight = FontWeight.Medium, letterSpacing = 1.sp, lineHeight = 13.sp,
+        // Two lines, so a label can be written out in words ("Intake air temp") instead of abbreviated.
+        maxLines = 2, overflow = TextOverflow.Ellipsis,
     )
 }
 

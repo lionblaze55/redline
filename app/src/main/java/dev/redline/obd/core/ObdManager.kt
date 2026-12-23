@@ -26,12 +26,14 @@ import dev.redline.obd.core.perf.ClimbCounter
 import dev.redline.obd.core.perf.DriveAnalysis
 import dev.redline.obd.core.perf.GradeEstimator
 import dev.redline.obd.core.perf.SpeedDensity
+import dev.redline.obd.core.perf.SpeedPressureFit
 import dev.redline.obd.core.transport.ConnectTarget
 import dev.redline.obd.core.transport.Transport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -182,12 +184,33 @@ class ObdManager(
     // avoid adding up distance and fuel from a frozen number.
     @Volatile private var livePids: Set<Int>? = emptySet()
 
+    // When the car (or truck bus) last answered anything. [staleWatch] clears the gauges if this gets
+    // old while we're connected, whatever the reason: a code scan holding the link, the console, a
+    // Bluetooth stall. A frozen number that looks live is worse than a dash.
+    @Volatile private var lastCarMs = 0L
+    /**
+     * How long the car may say nothing before its readings are treated as out of date. Long enough to
+     * sit through an old K-line car re-starting its session (about 5 s). Tests shorten it.
+     */
+    @Volatile internal var staleMs = 8_000L
+    @Volatile private var stalled = false
+    // When the car's speed was last read, and the smoothed speedometer error (NaN = none yet).
+    @Volatile private var obdSpeedMs = 0L
+    private var speedErr = Double.NaN
+    private var prevGpsSpeed = Double.NaN
+    private var prevObdSpeed = Double.NaN
+    // Last few boost estimates, for a median that drops one-sample airflow spikes.
+    private val boostEstRecent = ArrayDeque<Double>()
+    private var boostEstInputs = 0.0 to 0.0
+
     // terrain: grade and climb from phone altitude (barometer preferred, GPS otherwise)
     private var terrainSource: String? = null
     private var grade = GradeEstimator()
     private var climb = ClimbCounter.gps()
     private var lastTerrainMs = 0L
     private val destep = AltitudeDestepper()
+    // How much the barometer reading rises with speed in this car, learned against GPS altitude.
+    private val cabin = SpeedPressureFit()
     // Barometer altitude before it's anchored to GPS (NaN without a barometer). Climb and grade use
     // this one, because the anchoring moves the level and would look like a hill.
     @Volatile private var baroRaw = Double.NaN
@@ -234,12 +257,32 @@ class ObdManager(
     fun publishExternal(update: Map<String, Double>) {
         if (_state.value is ConnState.Replaying) return
         publish(update)
-        // GPS-only speedometer error needs both sides.
-        val v = _values.value
-        val obd = v["01.0D"]; val gps = v[Calculated.GPS_SPEED.key]
-        if (obd != null && gps != null && gps > 15 && update.containsKey(Calculated.GPS_SPEED.key)) {
-            publish(mapOf(Calculated.SPEED_ERROR.key to (obd - gps) / gps * 100))
+        update[Calculated.GPS_SPEED.key]?.let { speedError(it) }
+    }
+
+    /**
+     * Speedometer error: the car's speed against GPS speed, as a percentage of GPS speed.
+     *
+     * GPS speed arrives once a second and about a second late, so comparing single readings while
+     * accelerating or braking gives errors of 20% or more that aren't real. Only readings taken at a
+     * steady speed above 30 km/h count, and they are averaged. Between those the last figure stays on
+     * screen (the error is a property of the car, not of the moment). It is removed when the car's
+     * speed reading is more than two seconds old, because then there is nothing to compare.
+     */
+    @Synchronized private fun speedError(gps: Double) {
+        val now = System.currentTimeMillis()
+        val obd = _values.value["01.0D"]?.takeIf { now - obdSpeedMs < 2_000 }
+        val steady = obd != null && kotlin.math.abs(gps - prevGpsSpeed) < 1.5 && kotlin.math.abs(obd - prevObdSpeed) < 1.5
+        prevGpsSpeed = gps; prevObdSpeed = obd ?: Double.NaN
+        if (obd == null) {
+            speedErr = Double.NaN
+            _values.update { if (Calculated.SPEED_ERROR.key in it) it - Calculated.SPEED_ERROR.key else it }
+            return
         }
+        if (!steady || gps < 30) return
+        val e = (obd - gps) / gps * 100
+        speedErr = if (speedErr.isNaN()) e else speedErr + 0.15 * (e - speedErr)
+        publish(mapOf(Calculated.SPEED_ERROR.key to speedErr))
     }
 
     /**
@@ -385,7 +428,28 @@ class ObdManager(
         }
         onCarIdentified(_vehicle.value?.vin, info.supportedPids, target)
         tagRecording(target) // recognising the car by its VIN may just have switched vehicles
-        pollLoop(sess)
+        coroutineScope {
+            val watch = launch { staleWatch() }
+            try { pollLoop(sess) } finally { watch.cancel() }
+        }
+    }
+
+    /**
+     * Runs beside [pollLoop]. If nothing has come back from the car for [staleMs] the readings on
+     * screen are old, so clear them until it answers again. The poll loop's own "three unanswered
+     * requests" check only sees requests that fail; this also covers the loop being held up, for
+     * example while a trouble-code scan or the console has the link, or the Bluetooth link hangs
+     * without closing.
+     */
+    private suspend fun staleWatch() {
+        while (currentCoroutineContext().isActive) {
+            delay(1_000)
+            if (!stalled && System.currentTimeMillis() - lastCarMs > staleMs) {
+                stalled = true
+                log("Nothing from the car for ${staleMs / 1000} s; gauges cleared until it answers")
+                clearCarValues()
+            }
+        }
     }
 
     // ------------------------------------------------------------------ polling
@@ -406,16 +470,19 @@ class ObdManager(
         var cycle = 0L
         var lastVoltage = 0L
         lastTick = System.currentTimeMillis()
+        lastCarMs = lastTick; stalled = false
         // Requests in a row the car hasn't answered, and whether we've decided it has gone quiet
         // (ignition off). While quiet, only one sensor is asked for per cycle, as a probe.
         var unanswered = 0
         var quiet = false
         fun answered(ok: Boolean) {
             if (ok) {
+                lastCarMs = System.currentTimeMillis(); stalled = false
                 unanswered = 0
                 if (quiet) { quiet = false; log("The car is answering again") }
             } else if (++unanswered >= 3 && !quiet) {
                 quiet = true
+                stalled = true // already cleared and logged here; the watchdog needn't say it again
                 carWentQuiet()
             }
         }
@@ -444,6 +511,8 @@ class ObdManager(
                 livePids = (plan.fast + plan.slow).toSet()
                 val pids = if (quiet) listOfNotNull(plan.fast.firstOrNull() ?: plan.slow.firstOrNull())
                     else plan.fast + if (cycle % 8 == 0L) plan.slow else emptyList()
+                // Nothing to ask for (no gauges on screen): silence is expected, not a stall.
+                if (pids.isEmpty()) lastCarMs = now0
                 if (pids.isNotEmpty()) {
                     val batches = if (sess.multiPid) batch(pids, sess.maxBatch) else pids.map { listOf(it) }
                     for (b in batches) {
@@ -467,6 +536,7 @@ class ObdManager(
                 if (plan.customs.isNotEmpty() && cycle % 2 == 0L && !quiet) {
                     for (c in plan.customs) {
                         val data = sess.queryCustom(c.request, c.header) ?: continue
+                        lastCarMs = System.currentTimeMillis()
                         val v = runCatching { Expression.cached(c.equation).eval(data) }.getOrNull() ?: continue
                         publish(mapOf(c.key to v))
                         if (System.currentTimeMillis() - lastTick > 1_000) derive()
@@ -498,7 +568,12 @@ class ObdManager(
      */
     private fun carWentQuiet() {
         log("The car has stopped answering (ignition off?)", LogLine.Kind.ERROR)
-        _values.update { v -> v.filterKeys { k -> !(k.startsWith("01.") || k.startsWith("custom.") || k.startsWith("j1939.") || k in ENGINE_DERIVED || k == Calculated.SPEED_ERROR.key) } }
+        clearCarValues()
+    }
+
+    /** Drop every reading that came from the car, and everything worked out from them. */
+    private fun clearCarValues() {
+        _values.update { v -> v.filterKeys { k -> !(k.startsWith("01.") || k.startsWith("custom.") || k.startsWith("j1939.") || k.startsWith("can.") || k in ENGINE_DERIVED || k == Calculated.SPEED_ERROR.key) } }
     }
 
     /** Remove standard-PID readings that aren't in [live] (the PIDs being polled). Null means keep all. */
@@ -529,6 +604,7 @@ class ObdManager(
             for (s in sigs) s.decode(f.data)?.let { out[s.key] = it }
             publish(out)
             val now = System.currentTimeMillis()
+            lastCarMs = now; stalled = false
             if (now - lastDerive > 250) { derive(); lastDerive = now }
         }
     }
@@ -624,6 +700,7 @@ class ObdManager(
             history(k).add(time, v.toFloat())
             recorder?.record(time, k, v)
         }
+        if ("01.0D" in update) obdSpeedMs = time
         // publish() runs on the poll loop and on the main thread (phone sensors). update {} makes the
         // read-modify-write atomic, so one thread can't overwrite values the other just added.
         _values.update { old -> HashMap(old).apply { putAll(update) } }
@@ -685,23 +762,37 @@ class ObdManager(
         if (v["01.0B"] == null && (p.turbo || subscriptions.values.any { Calculated.BOOST_EST.key in it })) {
             val air = v["01.10"]; val rpm = v["01.0C"]
             if (air != null && rpm != null && rpm > 400 && p.displacementL > 0) {
-                out[Calculated.BOOST_EST.key] = SpeedDensity.mapKpa(air, rpm, v["01.0F"] ?: 25.0, p) - (v["01.33"] ?: 101.3)
-            }
-        }
+                // When the throttle snaps open the airflow sensor sees the manifold filling up, a burst
+                // that never reaches the cylinders, and airflow and RPM are read a moment apart. Either
+                // gives one wild reading (+11 psi on a non-turbo Civic), so take the middle of the last
+                // three. derive() can run twice on the same readings; only new ones are counted.
+                if (boostEstInputs != air to rpm) {
+                    boostEstInputs = air to rpm
+                    boostEstRecent.addLast(SpeedDensity.mapKpa(air, rpm, v["01.0F"] ?: 25.0, p) - (v["01.33"] ?: 101.3))
+                    if (boostEstRecent.size > 3) boostEstRecent.removeFirst()
+                }
+                val mid = boostEstRecent.sorted()[boostEstRecent.size / 2]
+                // Without a turbo the manifold can't go above outside air pressure.
+                out[Calculated.BOOST_EST.key] = if (p.turbo) mid else mid.coerceAtMost(0.0)
+            } else boostEstRecent.clear()
+        } else boostEstRecent.clear()
         val lambda = v["01.44"] ?: v["01.24"]
         lambda?.let { out[Calculated.AFR.key] = it * fuel.stoich }
 
         // Airflow: the MAF sensor if the car has one, otherwise speed-density from MAP/RPM/IAT.
+        // The ignition can be on with the engine stopped (just switched off, or stalled). The airflow
+        // sensor still reads a little then, which isn't fuel being burned or power being made.
+        val stopped = v["01.0C"]?.let { it < 50 } == true
         val maf = v["01.10"] ?: run {
             val rpm = v["01.0C"]; val map = v["01.0B"]
             if (rpm != null && map != null) SpeedDensity.mafGs(rpm, map, v["01.0F"] ?: 25.0, p).also { out[Calculated.MAF_EST.key] = it } else null
         }
         // ~1.32 hp per g/s of air on petrol (stoichiometric, typical BSFC); 1 hp = 0.7457 kW
-        maf?.let { out[Calculated.POWER.key] = it * 1.32 * 0.7457 * (14.7 / fuel.stoich).coerceAtMost(1.6) }
+        maf?.let { out[Calculated.POWER.key] = if (stopped) 0.0 else it * 1.32 * 0.7457 * (14.7 / fuel.stoich).coerceAtMost(1.6) }
         val pct = v["01.62"]; val ref = v["01.63"]
         if (pct != null && ref != null) out[Calculated.TORQUE_EST.key] = pct / 100 * ref
 
-        val fuelRate = v["01.5E"] ?: maf?.let { it * 3600.0 / (fuel.stoich * fuel.densityGL) }
+        val fuelRate = v["01.5E"] ?: maf?.let { if (stopped) 0.0 else it * 3600.0 / (fuel.stoich * fuel.densityGL) }
         val speed = v["01.0D"]
         if (fuelRate != null) {
             out[Calculated.FUEL_RATE.key] = fuelRate
@@ -760,7 +851,11 @@ class ObdManager(
                 terrainSource = source
                 destep.reset()
             }
-            val a = if (baro != null) destep.add(alt) else alt
+            val a = if (baro != null) {
+                val ms = (v["01.0D"] ?: v[Calculated.GPS_SPEED.key])?.div(3.6) ?: Double.NaN
+                v[Calculated.GPS_ALT.key]?.let { cabin.learn(ms, alt, it) }
+                cabin.correct(destep.add(alt), ms)
+            } else alt
             climb.add(a)
             grade.add(tripDistance * 1000, a)
         }

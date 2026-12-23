@@ -165,6 +165,9 @@ class ScreenshotTest {
         }
         pump(14_000)
         shot("01-dashboard")
+        // Tapping a gauge explains it; the Engine page has the longest labels (for checking, not published).
+        click("COOLANT"); shotWithWindows("01b-gauge-explained"); click("Close")
+        click("Engine"); pump(1_500); shot("01c-dashboard-engine"); click("Drive"); pump(800)
         screen = Screen.Root(Tab.DASH, theme = ThemeMode.LIGHT); pump(1_500); shot("02-dashboard-light")
         // Edit mode (for checking the layout; not published).
         screen = Screen.Root(Tab.DASH); pump(800)

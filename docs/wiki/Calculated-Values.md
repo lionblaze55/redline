@@ -14,6 +14,8 @@ If the car doesn't report barometric pressure, 101.3 kPa (sea level) is used. Ne
 
 `calc.boostest` is for turbo cars that measure airflow but have no manifold pressure sensor, which is common on 1990s cars. Redline works the pressure out backwards from airflow, RPM, intake temperature, and the engine size and VE in the vehicle profile. Treat it as a rough guide: within 10–20% on boost, and too low at idle, where the engine breathes less efficiently than the calculation assumes. The Auto dashboard uses it when the car is marked as turbocharged and doesn't report manifold pressure.
 
+When the throttle snaps open, the airflow sensor briefly sees the air that fills the manifold, which would show as a burst of boost that isn't there. The figure shown is the middle of the last three readings, which drops those. On a car not marked as turbocharged it never goes above zero.
+
 ## Air/fuel ratio
 
 `calc.afr` = lambda × the stoichiometric ratio for your fuel (14.7 petrol, 14.5 diesel, 9.8 E85, set in your [vehicle profile](Vehicle-Profiles.md)).
@@ -78,7 +80,7 @@ These come from the phone, not the car, so they work with any vehicle.
 | `gps.alt` | Altitude from GPS. On Android 14 and later this is height above sea level; older versions give GPS's own height, which can differ by tens of metres |
 | `baro.alt` | Altitude from the phone's barometer, lined up with GPS altitude. Far steadier than GPS. With GPS logging on it appears once GPS has a fix (or after 20 seconds without one) |
 | `calc.grade` | Road grade in %, positive uphill, over the last 80–400 m. Uses the barometer if the phone has one, otherwise GPS. |
-| `calc.speederror` | (OBD speed − GPS speed) ÷ GPS speed, above 15 km/h. Most cars read 2–5% high, as regulations allow over-reading but not under-reading. |
+| `calc.speederror` | (OBD speed − GPS speed) ÷ GPS speed, averaged over moments when you are holding a steady speed above 30 km/h. GPS speed arrives about a second late, so readings taken while speeding up or braking are left out. Most cars read 2–5% high, as regulations allow over-reading but not under-reading. |
 | `accel.long` | Longitudinal acceleration in g (positive when speeding up) |
 | `accel.lat` | Lateral acceleration in g |
 

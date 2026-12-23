@@ -131,5 +131,33 @@ class ObdManagerTest {
         assertEquals(60L, store.summary("old")!!.durationS)
     }
 
+    @Test fun `readings are cleared when polling is held up, and come back afterwards`() = run(record = false) { m ->
+        m.staleMs = 1_200
+        m.subscribe("dash", setOf("01.0C", "01.0D"))
+        m.waitFor("01.0C")
+        m.consoleMode = true // the console has the link, as a trouble-code scan would
+        withTimeout(10_000) { m.values.first { !it.containsKey("01.0C") && !it.containsKey("01.0D") } }
+        m.consoleMode = false
+        m.waitFor("01.0C")
+    }
+
+    @Test fun `speedometer error needs a fresh speed from the car and a steady speed`() = run(record = false) { m ->
+        m.staleMs = 60_000
+        m.subscribe("dash", setOf("01.0D"))
+        withTimeout(30_000) { m.values.first { (it["01.0D"] ?: 0.0) > 40 } }
+        // Braking hard according to GPS: not steady, so no figure yet.
+        m.publishExternal(mapOf("gps.speed" to 90.0)); m.publishExternal(mapOf("gps.speed" to 60.0))
+        assertFalse(m.values.value.containsKey("calc.speederror"))
+        // Two matching GPS readings at the car's own speed give an error near zero.
+        repeat(3) { m.publishExternal(mapOf("gps.speed" to m.values.value["01.0D"]!!)); delay(20) }
+        assertEquals(0.0, m.values.value["calc.speederror"]!!, 5.0)
+        // The car's speed stops arriving while GPS says we're slowing to a stop: the figure goes
+        // rather than comparing GPS with a reading from seconds ago.
+        m.consoleMode = true
+        delay(2_300)
+        m.publishExternal(mapOf("gps.speed" to 16.0))
+        assertFalse(m.values.value.containsKey("calc.speederror"))
+    }
+
     private companion object { val TARGET = ConnectTarget.Demo(false, false) }
 }
