@@ -6,6 +6,7 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ### Added
 - Tap a gauge on the dashboard to see its full name and what it measures.
+- Exported CSV files start with the car, VIN, start time, adapter and protocol, so a shared file says which car it came from.
 
 ### Changed
 - Gauge labels are written out in words: "Intake air temp" and "Long fuel trim" rather than "IAT" and "LTFT B1", "O2 before cat" rather than "O2 B1S1". Labels can run to two lines.

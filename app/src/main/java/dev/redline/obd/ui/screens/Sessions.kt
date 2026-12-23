@@ -440,6 +440,15 @@ private fun exportCsv(app: RedlineApp, d: SessionData, fmt: UnitFormatter): File
         Triple(m.key, if (u.isEmpty()) m.name else "${m.name} ($u)", { x: Double -> fmt.convert(m.quantity, x) })
     }
     val out = File(app.cacheDir, "exports/redline-${d.summary.id}.csv")
-    app.obd.sessions.exportWide(d, out, cols)
+    val s = d.summary
+    val info = listOf(
+        "Car" to driveCar(s, app.store.profiles.value).second,
+        "VIN" to s.vehicle,
+        "Started" to java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", java.util.Locale.US).format(java.util.Date(s.start)),
+        "Adapter" to s.adapter,
+        "Protocol" to s.protocol,
+        "App" to "Redline " + (runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: ""),
+    )
+    app.obd.sessions.exportWide(d, out, cols, info = info)
     return out
 }

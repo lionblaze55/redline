@@ -42,14 +42,20 @@ In the list, tap **Select** or long-press a drive. Tap drives to tick them, or *
 
 ## CSV export format
 
-The exported file has one row every 0.25 seconds and one column per sensor, in your display units, with the unit in the column header:
+The exported file starts with a few lines about the drive, each beginning with `#`: the car, its VIN if it reports one, when the drive started, the adapter and the protocol. Then comes the table, with one row every 0.25 seconds and one column per sensor, in your display units, with the unit in the column header:
 
 ```
+# Car: 2008 Toyota Matrix
+# Started: 2026-12-23 12:46:30 -0500
+# Adapter: ELM327 v2.2 · Android-Vlink
+# Protocol: ISO 15765-4 CAN (11 bit, 500 kbaud)
 time_s,"Engine speed (rpm)","Vehicle speed (mph)","Boost / vacuum (psi)"
 0.00,812.000,0.000,-10.200
 0.25,815.000,0.000,-10.150
 ...
 ```
+
+Spreadsheet apps show the `#` lines as rows above the table. Scripts need to skip them, for example `pandas.read_csv(path, comment="#")`.
 
 Each sensor's last value is carried forward until its next sample, but only for a few seconds (about four times that sensor's usual gap, at least 5 s). A sensor that stopped being read, because you moved to another page or switched the engine off, shows as empty cells from then on, not as a value that looks stuck. Columns are blank before a sensor's first sample. This format opens directly in Excel, Google Sheets, LibreOffice and most data-logging tools.
 
