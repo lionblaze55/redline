@@ -22,6 +22,10 @@ if [ -n "$(git status --porcelain)" ]; then
   echo "There are uncommitted changes; commit and push them first so the release matches main." >&2
   exit 1
 fi
+if [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$(git rev-parse HEAD)" ]; then
+  echo "HEAD isn't what's on GitHub's main; push it first so the release tag has a commit to point at." >&2
+  exit 1
+fi
 
 version=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
 commit=$(git rev-parse HEAD)

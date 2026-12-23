@@ -56,7 +56,9 @@ class ClimbCounter(private val thresholdM: Double, private val smoothing: Double
 }
 
 /**
- * Removes sudden steps from a barometric altitude stream. A car can't climb 15 m in a second, so a
+ * Removes sudden steps from a barometric altitude stream. Drives recorded from 0.4.3 on have the
+ * unanchored barometer reading ("baro.raw") and barely need this; older ones only have the
+ * anchored one, which can jump when GPS first gets a fix. A car can't climb 15 m in a second, so a
  * jump that big is the barometer's level being re-anchored to GPS (or a door slam pressure spike
  * settling), not terrain; the stream is shifted so it carries on smoothly from where it was.
  */
@@ -214,6 +216,8 @@ data class DriveAnalysis(
     val actualFuelL: Double,
     val expectedUncalibratedL: Double,
     val energy: FuelModel.Energy?,
+    /** The log only has fuel readings for part of the drive, so [actualFuelL] is left out. */
+    val fuelPartial: Boolean = false,
 ) {
     /** Actual ÷ expected − 1: +0.12 means 12% more fuel than the model expected. NaN if either is missing. */
     val deviation: Double get() =
@@ -224,17 +228,20 @@ data class DriveAnalysis(
         private const val GPS_SPEED = "gps.speed"
         private const val RPM = "01.0C"
         const val BARO_ALT = "baro.alt"
+        /** Barometer altitude before GPS anchoring: the right shape, but not height above sea level. */
+        const val BARO_RAW = "baro.raw"
         const val GPS_ALT = "gps.alt"
 
         /** Analyse a recorded drive with the given vehicle profile. */
         fun of(data: SessionData, p: VehicleProfile): DriveAnalysis {
             val speed = data.series[SPEED]?.takeIf { it.first.size >= 2 } ?: data.series[GPS_SPEED]
-            val baro = data.series[BARO_ALT]?.takeIf { it.first.size >= 20 }
+            val baro = (data.series[BARO_RAW] ?: data.series[BARO_ALT])?.takeIf { it.first.size >= 20 }
             val altSeries = baro ?: data.series[GPS_ALT]?.takeIf { it.first.size >= 5 }
             val altSource = when { baro != null -> "barometer"; altSeries != null -> "GPS"; else -> null }
-            val actual = data.summary.fuelL.takeIf { it > 0 } ?: Double.NaN
+            val partial = fuelCoverage(data).let { !it.isNaN() && it < 0.8 }
+            val actual = data.summary.fuelL.takeIf { it > 0 && !partial } ?: Double.NaN
             if (speed == null) return DriveAnalysis(data.summary.distanceKm, Double.NaN, Double.NaN, Double.NaN, Double.NaN,
-                altSource, Double.NaN, actual, Double.NaN, null)
+                altSource, Double.NaN, actual, Double.NaN, null, partial)
 
             // Resample to one point per second.
             val endMs = max(speed.first.last(), altSeries?.first?.lastOrNull() ?: 0L)
@@ -278,7 +285,24 @@ data class DriveAnalysis(
                 actualFuelL = actual,
                 expectedUncalibratedL = rawL,
                 energy = energy,
+                fuelPartial = partial,
             )
+        }
+
+        /**
+         * How much of the drive (0–1) the sensor behind the fuel figure was actually being read. Before
+         * 0.4.3 it was only polled while a fuel value was on screen, so older logs can have a fuel total
+         * that covers part of the drive. NaN if the log has none of those sensors (e.g. an import).
+         */
+        internal fun fuelCoverage(data: SessionData): Double {
+            val s = listOf("01.5E", "01.10", "01.0B").firstNotNullOfOrNull { data.series[it] } ?: return Double.NaN
+            val t = s.first
+            val total = data.series.values.maxOf { it.first.lastOrNull() ?: 0L }
+            if (total < 60_000 || t.isEmpty()) return Double.NaN
+            // Gaps up to 15 s are normal on a slow car with a lot of sensors on screen.
+            var covered = minOf(t[0], 15_000L) + minOf(total - t.last(), 15_000L)
+            for (i in 1 until t.size) { val gap = t[i] - t[i - 1]; if (gap <= 15_000) covered += gap }
+            return covered.toDouble() / total
         }
 
         /** Value of a (time ms, value) series at [t]: linear interpolation, or the last value if [hold]. */

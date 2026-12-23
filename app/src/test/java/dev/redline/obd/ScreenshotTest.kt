@@ -8,6 +8,7 @@
  */
 package dev.redline.obd
 
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import android.graphics.Bitmap
@@ -136,7 +137,9 @@ class ScreenshotTest {
         screen = Screen.Root(Tab.DASH, theme = ThemeMode.LIGHT); pump(1_500); shot("02-dashboard-light")
         // Edit mode (for checking the layout; not published).
         screen = Screen.Root(Tab.DASH); pump(800)
-        rule.onNodeWithContentDescription("Edit layout").performClick(); pump(1_200); shot("02b-dashboard-edit")
+        rule.onNodeWithContentDescription("Edit layout").performClick(); pump(1_200)
+        rule.onAllNodesWithContentDescription("Remove gauge").onFirst().performClick(); pump(500); shot("02b-dashboard-edit")
+        rule.onNodeWithText("Undo remove").performClick(); pump(300)
         rule.onNodeWithContentDescription("Done").performClick(); pump(800)
         screen = Screen.Root(Tab.LIVE); pump(6_000); shot("03-live")
         // Pinned and hidden sensors (not published to the site; for checking the layout).
@@ -177,8 +180,7 @@ class ScreenshotTest {
             dev.redline.obd.core.update.ReleaseInfo("v0.5.0", "### Added\n- Something new on the dashboard.\n- **Faster** polling on K-line cars.\n\n### Fixed\n- A crash when the adapter drops mid-scan.\n\n**Install:** download", "https://example.com/redline.apk", "https://example.com"),
             dev.redline.obd.core.update.ReleaseInfo("v0.4.3", "### Fixed\n- Units on the trip page.", null, ""),
         ), "0.4.2")!!
-        app.updates.setStateForTest(UpdateChecker.State.Available(info))
-        app.updates.popupHandled = false
+        app.updates.setStateForTest(UpdateChecker.State.Available(info), popup = true)
         var settingsView by mutableStateOf(false)
         rule.setContent {
             RedlineTheme(ThemeMode.DARK) {

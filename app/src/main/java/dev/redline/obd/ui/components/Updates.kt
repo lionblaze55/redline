@@ -23,9 +23,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -50,11 +47,11 @@ import dev.redline.obd.core.update.UpdateInfo
 fun UpdatePopup(app: RedlineApp) {
     val state by app.updates.state.collectAsState()
     val settings by app.store.settings.collectAsState()
-    var handled by remember { mutableStateOf(app.updates.popupHandled) }
+    val pending by app.updates.popup.collectAsState()
     val info = (state as? UpdateChecker.State.Available)?.info ?: return
-    if (!settings.updatePopup || handled) return
+    if (!settings.updatePopup || !pending) return
     val ctx = LocalContext.current
-    fun close() { app.updates.popupHandled = true; handled = true }
+    fun close() = app.updates.popupAnswered()
 
     AlertDialog(
         onDismissRequest = ::close,
@@ -119,8 +116,9 @@ fun UpdateSettings(app: RedlineApp) {
             app.store.update { it.copy(checkUpdatesOnLaunch = v) }
         }
         ToggleRow("Show a popup when an update is available", "Off if you chose \"Never show updates again\"", s.updatePopup) { v ->
+            // Turning it back on takes effect at the next launch; the update is already shown right here.
+            if (v) app.updates.popupAnswered()
             app.store.update { it.copy(updatePopup = v) }
-            if (v) app.updates.popupHandled = false
         }
     }
 }

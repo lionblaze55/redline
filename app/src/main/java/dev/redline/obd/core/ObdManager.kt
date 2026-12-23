@@ -23,6 +23,7 @@ import dev.redline.obd.core.obd.TestResult
 import dev.redline.obd.core.obd.VehicleInfo
 import dev.redline.obd.core.perf.AltitudeDestepper
 import dev.redline.obd.core.perf.ClimbCounter
+import dev.redline.obd.core.perf.DriveAnalysis
 import dev.redline.obd.core.perf.GradeEstimator
 import dev.redline.obd.core.perf.SpeedDensity
 import dev.redline.obd.core.transport.ConnectTarget
@@ -151,8 +152,9 @@ class ObdManager(
     private val _sniff = MutableStateFlow<Map<Long, SniffedId>>(emptyMap())
     val sniffed: StateFlow<Map<Long, SniffedId>> = _sniff.asStateFlow()
 
-    /** Log every command and reply (TX/RX). Off by default because it floods the log. */
+    /** The adapter console is open: polling pauses so the user's commands have the link to themselves. */
     @Volatile var consoleMode = false
+    /** Log every command and reply (TX/RX). Off by default because it floods the log. */
     @Volatile var logTraffic = false
     /** Raw bus monitor screen is open: stream everything instead of polling. */
     @Volatile var sniffing = false
@@ -173,12 +175,20 @@ class ObdManager(
     private var tripTime = 0.0
     private var lastTick = 0L
 
+    // Standard PIDs the poll loop is requesting right now, or null when everything is broadcast
+    // (J1939). A reading stays in [values] after its PID stops being polled, so [derive] uses this to
+    // avoid adding up distance and fuel from a frozen number.
+    @Volatile private var livePids: Set<Int>? = emptySet()
+
     // terrain: grade and climb from phone altitude (barometer preferred, GPS otherwise)
     private var terrainSource: String? = null
     private var grade = GradeEstimator()
     private var climb = ClimbCounter.gps()
     private var lastTerrainMs = 0L
     private val destep = AltitudeDestepper()
+    // Barometer altitude before it's anchored to GPS (NaN without a barometer). Climb and grade use
+    // this one, because the anchoring moves the level and would look like a hill.
+    @Volatile private var baroRaw = Double.NaN
 
     // alert state: rule id -> currently tripped
     // Alerts are checked from the poll loop and from phone-sensor callbacks, so this must be thread-safe.
@@ -190,8 +200,8 @@ class ObdManager(
 
     /** Appends to the in-memory log, trimming the oldest 150 lines once it passes 600. */
     fun log(text: String, kind: LogLine.Kind = LogLine.Kind.INFO) {
-        val l = _log.value
-        _log.value = (if (l.size > 600) l.drop(150) else l) + LogLine(System.currentTimeMillis(), text, kind)
+        val line = LogLine(System.currentTimeMillis(), text, kind)
+        _log.update { l -> (if (l.size > 600) l.drop(150) else l) + line }
     }
 
     /**
@@ -202,8 +212,13 @@ class ObdManager(
     fun subscribe(owner: String, keys: Set<String>) { subscriptions[owner] = keys }
     fun unsubscribe(owner: String) { subscriptions.remove(owner) }
 
-    /** Zero the trip computer (distance, fuel used, time). Trip figures otherwise survive reconnects. */
-    fun resetTrip() {
+    /**
+     * Zero the trip computer (distance, fuel used, time, climb). Trip figures otherwise survive
+     * reconnects. Synchronized with [derive], which adds to the same totals from the poll loop.
+     */
+    @Synchronized fun resetTrip() {
+        // A drive being recorded keeps its own totals, so move its starting point back by what's cleared.
+        recorderTripBase -= tripDistance; recorderFuelBase -= tripFuel
         tripDistance = 0.0; tripFuel = 0.0; tripTime = 0.0
         terrainSource = null
         // Averages are derived from the totals, so clear them too rather than leave stale values on screen.
@@ -223,6 +238,15 @@ class ObdManager(
         if (obd != null && gps != null && gps > 15 && update.containsKey(Calculated.GPS_SPEED.key)) {
             publish(mapOf(Calculated.SPEED_ERROR.key to (obd - gps) / gps * 100))
         }
+    }
+
+    /**
+     * Barometer altitude in metres before GPS anchoring, or NaN when the barometer stops. Used for
+     * climb and grade, and recorded as "baro.raw" so the drive viewer can do the same.
+     */
+    fun setBaroRaw(altM: Double) {
+        baroRaw = altM
+        if (!altM.isNaN()) record(mapOf(DriveAnalysis.BARO_RAW to altM))
     }
 
     /** Record-only values (GPS coordinates) that don't belong on gauges. */
@@ -384,6 +408,7 @@ class ObdManager(
             val canKeys = keys.filter { it.startsWith("can.") }
             val d = dbc()
             if (canKeys.isNotEmpty() && d != null && sess.adapterIsCan()) {
+                livePids = emptySet()
                 listenLoop(sess, d, canKeys.toSet())
                 continue
             }
@@ -391,10 +416,12 @@ class ObdManager(
             var gotAny = false
             val now0 = System.currentTimeMillis()
             if (sess.isJ1939) {
+                livePids = null
                 val got = sess.pollJ1939()
                 if (got.isNotEmpty()) { publish(got); gotAny = true }
             } else {
                 val plan = plan(keys, sess.supported)
+                livePids = (plan.fast + plan.slow).toSet()
                 val pids = plan.fast + if (cycle % 8 == 0L) plan.slow else emptyList()
                 if (pids.isNotEmpty()) {
                     val batches = if (sess.multiPid) batch(pids, sess.maxBatch) else pids.map { listOf(it) }
@@ -410,6 +437,9 @@ class ObdManager(
                             out[def.key] = v
                         }
                         if (out.isNotEmpty()) publish(out, time)
+                        // With many sensors on a slow K-line car one cycle takes many seconds. Keep the trip
+                        // totals ticking inside it, or distance and fuel would come out short.
+                        if (time - lastTick > 1_000) derive()
                     }
                 }
                 if (plan.customs.isNotEmpty() && cycle % 2 == 0L) {
@@ -418,6 +448,7 @@ class ObdManager(
                         val v = runCatching { Expression.cached(c.equation).eval(data) }.getOrNull() ?: continue
                         gotAny = true
                         publish(mapOf(c.key to v))
+                        if (System.currentTimeMillis() - lastTick > 1_000) derive()
                     }
                 }
                 if (pids.isEmpty() && plan.customs.isEmpty()) gotAny = true
@@ -509,7 +540,11 @@ class ObdManager(
         val wanted = LinkedHashSet<Int>()
         val customs = customPids()
         val needAir = { if (0x10 in supported) wanted += 0x10 else wanted.addAll(listOf(0x0B, 0x0C, 0x0F)) }
-        for (k in keys) {
+        // Sensors with an alert set are read even when they're off screen; otherwise the alert couldn't fire.
+        // CAN signals from a DBC are left out, since listening for them replaces normal polling.
+        val alertKeys = alertRules().filter { it.enabled && !it.key.startsWith("can.") }.map { it.key }
+        val all = keys + alertKeys
+        for (k in all) {
             when {
                 k.startsWith("01.") -> k.substring(3).toIntOrNull(16)?.let { wanted += it }
                 k == Calculated.BOOST.key -> { wanted += 0x0B; wanted += 0x33 }
@@ -517,19 +552,24 @@ class ObdManager(
                 k == Calculated.POWER.key || k == Calculated.MAF_EST.key -> needAir()
                 k == Calculated.TORQUE_EST.key -> { wanted += 0x62; wanted += 0x63 }
                 k == Calculated.RANGE.key -> { wanted += 0x2F; wanted += 0x0D; if (0x5E in supported) wanted += 0x5E else needAir() }
-                k == Calculated.SPEED_ERROR.key -> wanted += 0x0D
+                k == Calculated.SPEED_ERROR.key || k == Calculated.GRADE.key -> wanted += 0x0D
                 k in Calculated.NEEDS_FUEL || k.startsWith("trip.") -> {
                     if (0x5E in supported) wanted += 0x5E else needAir()
                     wanted += 0x0D
                 }
             }
         }
-        // While recording, always keep a core set flowing so every log is useful.
-        if (recorder != null) wanted += listOf(0x0C, 0x0D, 0x05, 0x04, 0x11)
+        // While recording, always keep a core set flowing so every log is useful, plus whatever fuel use is
+        // worked out from, so the drive's fuel figure covers the whole drive and not just the time a fuel
+        // gauge was on screen.
+        if (recorder != null) {
+            wanted += listOf(0x0C, 0x0D, 0x05, 0x04, 0x11)
+            if (0x5E in supported) wanted += 0x5E else needAir()
+        }
         val usable = wanted.filter { it in supported }
         val slow = usable.filter { Pids.byPid[it]?.slow == true }
         val fast = usable - slow.toSet()
-        return Plan(fast, slow, customs.filter { it.key in keys })
+        return Plan(fast, slow, customs.filter { it.key in all })
     }
 
     /** Known-length PIDs are batched; unknown-length ones go alone so the reply can be split. */
@@ -587,11 +627,16 @@ class ObdManager(
      *    fine for comparisons but not a dyno figure.
      *  - Fuel rate: the fuel-rate PID, or airflow ÷ stoich ÷ fuel density.
      *  - Trip distance/fuel/time are integrated over the time since the previous call (capped at 2 s
-     *    so a stall in polling can't add a big jump).
+     *    so a stall in polling can't add a big jump). Only sensors being polled right now are used;
+     *    see [livePids].
      *  - Range: remaining fuel at this trip's average consumption, or 10 L/100 km before 2 km of data.
      */
-    private fun derive() {
-        val v = _values.value
+    @Synchronized private fun derive() {
+        val live = livePids
+        val v = _values.value.let { all ->
+            if (live == null) all
+            else all.filterKeys { k -> !k.startsWith("01.") || k.substring(3).toIntOrNull(16) in live }
+        }
         val p = profile()
         val fuel = p.fuelType
         val now = System.currentTimeMillis()
@@ -658,7 +703,7 @@ class ObdManager(
      * totals carry on.
      */
     private fun terrain(v: Map<String, Double>, now: Long, out: MutableMap<String, Double>) {
-        val baro = v[Calculated.BARO_ALT.key]
+        val baro = baroRaw.takeIf { !it.isNaN() }
         val alt = baro ?: v[Calculated.GPS_ALT.key]
         if (alt != null && now - lastTerrainMs >= 1000) {
             lastTerrainMs = now
@@ -694,7 +739,7 @@ class ObdManager(
         disconnect(silent = true)
         stopReplay()
         val events = data.series.flatMap { (k, s) -> s.first.indices.map { Triple(s.first[it], k, s.second[it].toDouble()) } }
-            .filter { !it.second.startsWith("gps.lat") && !it.second.startsWith("gps.lon") }
+            .filter { !it.second.startsWith("gps.lat") && !it.second.startsWith("gps.lon") && it.second != DriveAnalysis.BARO_RAW }
             .sortedBy { it.first }
         if (events.isEmpty()) return
         val end = events.last().first.coerceAtLeast(1)

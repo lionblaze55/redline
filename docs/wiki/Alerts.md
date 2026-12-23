@@ -37,7 +37,7 @@ Alerts play through the notification audio stream, so your notification volume c
 
 An alert fires once when the value crosses its threshold. It won't fire again until the value has moved back past the threshold by 2%, so a coolant temperature hovering at 110 °C doesn't beep continuously.
 
-Alerts work anywhere in the app, but only for values that are being read. Redline reads a value while it's on screen, and while a drive is being recorded it also keeps a core set flowing (RPM, speed, coolant, load and throttle). Battery voltage is read every few seconds regardless. For an alert on anything else, put that value on the dashboard page you drive with.
+Alerts work anywhere in the app. Redline keeps reading every sensor that has an alert turned on, whether or not it's on screen. Each one adds a little to every polling cycle, so on a slow K-line car turn off alerts you don't need. The exception is CAN signals from a DBC file, which are only read while they're on screen.
 
 Alerts also fire during [replay](Drive-Logs.md#the-drive-viewer), which is a handy way to test a threshold against a real drive.
 

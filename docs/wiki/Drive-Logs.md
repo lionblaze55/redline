@@ -6,6 +6,7 @@ Every connection is recorded automatically while **Record every drive** is on (M
 
 - Every value shown on screen while you drive, at the rate it was polled.
 - A core set that is always kept flowing while recording, so every log is useful even if you were looking at the Diagnose tab: RPM, speed, coolant temperature, engine load and throttle position.
+- Whatever your car needs for working out fuel use: its fuel-rate sensor, or airflow, or manifold pressure and intake temperature. This keeps the fuel total right whatever is on screen.
 - Calculated values (boost, economy, power...) and the trip figures.
 - GPS position, speed and altitude, if **Log GPS with every drive** is on and the location permission is granted.
 - G-meter values, if **G-meter from the accelerometer** is on.

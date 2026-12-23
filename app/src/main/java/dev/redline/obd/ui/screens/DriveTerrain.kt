@@ -100,7 +100,8 @@ fun DriveTerrainSection(app: RedlineApp, d: SessionData, fmt: UnitFormatter) {
                 }
                 Text(text, style = MaterialTheme.typography.bodyMedium, color = colour)
             } else {
-                Note("The car didn't report fuel use on this drive (it needs a MAF, MAP or fuel-rate sensor), so there's nothing to compare against.")
+                Note(if (r.fuelPartial) "Fuel readings only cover part of this drive, so there's no fair comparison. Drives recorded with 0.4.3 or newer read fuel the whole way."
+                    else "The car didn't report fuel use on this drive (it needs a MAF, MAP or fuel-rate sensor), so there's nothing to compare against.")
             }
             r.energy?.takeIf { it.totalJ > 0 }?.let { e ->
                 Spacer(Modifier.height(14.dp))
@@ -143,11 +144,15 @@ private fun Calibration(app: RedlineApp, profile: VehicleProfile, r: DriveAnalys
 @Composable
 private fun ElevationChart(d: SessionData, baro: Boolean, fmt: UnitFormatter) {
     val g = LocalGauge.current
-    val s = (if (baro) d.series[DriveAnalysis.BARO_ALT] else null) ?: d.series[DriveAnalysis.GPS_ALT] ?: return
+    val anchored = (if (baro) d.series[DriveAnalysis.BARO_ALT] else null) ?: d.series[DriveAnalysis.GPS_ALT] ?: return
+    // With the unanchored reading available, draw its shape at the height the anchored one settled on.
+    val raw = if (baro) d.series[DriveAnalysis.BARO_RAW]?.takeIf { it.second.isNotEmpty() } else null
+    val s = raw ?: anchored
+    val shift = if (raw != null) (anchored.second.last() - raw.second.last()).toDouble() else 0.0
     val destep = AltitudeDestepper()
     val v = FloatArray(s.second.size) {
-        val a = s.second[it].toDouble()
-        fmt.convert(Quantity.ALTITUDE, if (baro) destep.add(a) else a).toFloat()
+        val a = s.second[it].toDouble() + shift
+        fmt.convert(Quantity.ALTITUDE, if (baro && raw == null) destep.add(a) else a).toFloat()
     }
     Text("Elevation", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Spacer(Modifier.height(4.dp))

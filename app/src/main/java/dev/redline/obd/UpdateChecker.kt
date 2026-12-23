@@ -32,8 +32,13 @@ class UpdateChecker(private val scope: CoroutineScope, private val installedVers
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state
 
-    /** Set once the launch popup has been answered, so it isn't shown again until the next launch. */
-    @Volatile var popupHandled = false
+    /**
+     * True when the launch check found an update and the popup hasn't been answered yet. "Check now"
+     * in Settings shows its result right there, so it never sets this.
+     */
+    private val _popup = MutableStateFlow(false)
+    val popup: StateFlow<Boolean> = _popup
+    fun popupAnswered() { _popup.value = false }
     @Volatile private var launchChecked = false
 
     val installed get() = installedVersion
@@ -42,23 +47,24 @@ class UpdateChecker(private val scope: CoroutineScope, private val installedVers
     val enabled = android.os.Build.FINGERPRINT != "robolectric"
 
     /** For tests and previews: show a result without asking GitHub. */
-    internal fun setStateForTest(s: State) { _state.value = s }
+    internal fun setStateForTest(s: State, popup: Boolean = false) { _state.value = s; _popup.value = popup }
 
     /** The once-per-launch check. Later calls do nothing. */
     fun checkOnLaunch() {
         if (launchChecked) return
         launchChecked = true
-        check()
+        check(fromLaunch = true)
     }
 
-    fun check() {
+    fun check(fromLaunch: Boolean = false) {
         if (_state.value == State.Checking) return
         _state.value = State.Checking
         scope.launch(Dispatchers.IO) {
             _state.value = runCatching { fetch() }.fold(
                 onSuccess = { list -> Updates.newer(list, installedVersion)?.let { State.Available(it) } ?: State.UpToDate },
-                onFailure = { State.Failed(it.message ?: "Couldn't reach GitHub") },
+                onFailure = { State.Failed(if (it is java.io.IOException) "no connection to GitHub" else it.message ?: "something went wrong") },
             )
+            if (fromLaunch && _state.value is State.Available) _popup.value = true
         }
     }
 

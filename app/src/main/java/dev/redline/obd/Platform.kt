@@ -89,6 +89,7 @@ class PhoneSensors(private val app: RedlineApp) : LocationListener, SensorEventL
             lastBaroPublish = now
             val raw = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, smoothHpa.toFloat()).toDouble()
             lastBaroRaw = raw
+            app.obd.setBaroRaw(raw)
             val alt = raw + (baroOffset.takeIf { !it.isNaN() } ?: 0.0)
             app.obd.publishExternal(mapOf(Calculated.BARO_ALT.key to alt))
         }
@@ -139,6 +140,7 @@ class PhoneSensors(private val app: RedlineApp) : LocationListener, SensorEventL
             }
         } else if (!want && baroOn) {
             sm.unregisterListener(baroListener); baroOn = false; smoothHpa = Double.NaN
+            app.obd.setBaroRaw(Double.NaN)
         }
     }
 
@@ -376,8 +378,11 @@ object Integrations {
     fun renderWidgets(app: RedlineApp) {
         val mgr = AppWidgetManager.getInstance(app)
         val ids = mgr.getAppWidgetIds(ComponentName(app, LiveWidget::class.java))
-        if (ids.isEmpty()) return
+        if (ids.isEmpty()) { app.obd.unsubscribe("widget"); return }
         val s = app.store.settings.value
+        // Keep the widget's sensors polled while the app is in the background. CAN signals are left out
+        // because listening for them would replace normal polling.
+        app.obd.subscribe("widget", s.widgetKeys.filterNot { it.startsWith("can.") }.toSet())
         val fmt = UnitFormatter(s)
         val vals = app.obd.values.value
         val rv = RemoteViews(app.packageName, R.layout.widget_live)

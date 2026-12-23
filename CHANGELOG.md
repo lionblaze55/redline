@@ -4,6 +4,21 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## [0.4.3] - 2026-12-23
+
+### Fixed
+- Fuel used on a drive was only counted properly while a fuel value was on screen, which also threw off expected vs actual fuel. Fuel is now read for the whole recording. Older drives with patchy fuel readings no longer show a comparison. If you set a fuel baseline before this version, set it again from a new drive.
+- Trip distance and fuel kept adding up from the last reading after its sensor stopped being read, and came out short on slow K-line cars with a lot of sensors on screen.
+- Resetting the trip during a drive made that drive's recorded distance and fuel wrong.
+- Alerts now work for sensors that aren't on screen, and the home-screen widget's sensors are always read.
+- A road grade gauge on its own stayed blank with recording off.
+- The barometer lining up with GPS could count as up to 15 m of climb.
+- **Check now** no longer opens the update popup on top of the settings page.
+- **Undo remove** could put a gauge back on the wrong page. The dashboard edit buttons no longer run off narrow screens.
+
+### Changed
+- **Delete page** and **Reset layout** ask before doing it.
+
 ## [0.4.2] - 2026-12-18
 
 ### Added

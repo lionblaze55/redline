@@ -20,6 +20,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -103,7 +104,6 @@ import dev.redline.obd.ui.theme.LocalGauge
 import kotlinx.coroutines.delay
 import java.util.Locale
 
-/** Resolves a tile into a renderable gauge model against current values. */
 /**
  * Build the GaugeModel for one tile: metric, display range, current value and history in display
  * units, and the warn/alarm level. Null if the tile's metric no longer exists (e.g. a deleted
@@ -138,12 +138,14 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
     val fmt = remember(settings) { UnitFormatter(settings) }
     var pageIdx by rememberSaveable { mutableIntStateOf(0) }
     var editing by rememberSaveable { mutableStateOf(false) }
-    // The last tile removed with ✕, so it can be put back: page index, position, tile.
-    var removed by remember { mutableStateOf<Triple<Int, Int, Tile>?>(null) }
+    // The last tile removed with ✕, so it can be put back: page id, position, tile.
+    var removed by remember { mutableStateOf<Triple<String, Int, Tile>?>(null) }
     LaunchedEffect(editing) { if (!editing) removed = null }
     var editTile by remember { mutableStateOf<Pair<Int, Tile?>?>(null) } // page index, tile (null = new)
     var renamePage by remember { mutableStateOf<Int?>(null) }
     var confirmTripReset by remember { mutableStateOf(false) }
+    var confirmDeletePage by remember { mutableStateOf(false) }
+    var confirmLayoutReset by remember { mutableStateOf(false) }
     val page = pages.getOrNull(pageIdx) ?: pages.firstOrNull()
     if (pageIdx >= pages.size && pages.isNotEmpty()) pageIdx = 0
     // Only poll what's on the visible page; that's what makes the gauges fast.
@@ -180,11 +182,29 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
         if (confirmTripReset) AlertDialog(
             onDismissRequest = { confirmTripReset = false },
             title = { Text("Reset trip?") },
-            text = { Text("Trip distance, fuel used, time, average economy and average speed start again from zero.") },
+            text = { Text("Trip distance, fuel used, time, climb, average economy and average speed start again from zero.") },
             confirmButton = { TextButton(onClick = { app.obd.resetTrip(); confirmTripReset = false }) { Text("Reset") } },
             dismissButton = { TextButton(onClick = { confirmTripReset = false }) { Text("Cancel") } },
         )
         if (page == null) return@Column
+        if (confirmDeletePage) AlertDialog(
+            onDismissRequest = { confirmDeletePage = false },
+            title = { Text("Delete ${page.name}?") },
+            text = { Text("The page and its gauges are removed. This can't be undone.") },
+            confirmButton = { TextButton(onClick = {
+                app.store.setPages(pages.filter { it.id != page.id }); pageIdx = 0; confirmDeletePage = false
+            }) { Text("Delete", color = LocalGauge.current.alarm) } },
+            dismissButton = { TextButton(onClick = { confirmDeletePage = false }) { Text("Cancel") } },
+        )
+        if (confirmLayoutReset) AlertDialog(
+            onDismissRequest = { confirmLayoutReset = false },
+            title = { Text("Reset layout?") },
+            text = { Text("All your pages and gauges are replaced with the ones Redline came with. This can't be undone.") },
+            confirmButton = { TextButton(onClick = {
+                app.store.setPages(Store.defaultPages()); pageIdx = 0; confirmLayoutReset = false
+            }) { Text("Reset", color = LocalGauge.current.alarm) } },
+            dismissButton = { TextButton(onClick = { confirmLayoutReset = false }) { Text("Cancel") } },
+        )
         LazyVerticalGrid(
             columns = GridCells.Fixed(cols),
             modifier = Modifier.fillMaxSize(),
@@ -210,7 +230,7 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
                             canMoveBack = i > 0, canMoveOn = i < page.tiles.size - 1,
                             onMove = { dir -> app.store.setPages(moveTile(pages, pageIdx, t.id, dir)) },
                             onRemove = {
-                                removed = Triple(pageIdx, i, t)
+                                removed = Triple(page.id, i, t)
                                 app.store.setPages(pages.mapIndexed { pi, p -> if (pi == pageIdx) p.copy(tiles = p.tiles.filter { it.id != t.id }) else p })
                             },
                             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
@@ -232,22 +252,21 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.Center) {
+                // Wraps onto a second line on narrow phones, where all four edit buttons don't fit.
+                FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.Center) {
                     if (editing) {
-                        removed?.let { (pi, idx, t) ->
+                        removed?.takeIf { it.first == page.id }?.let { (id, idx, t) ->
                             TextButton(onClick = {
                                 val cur = app.store.pages.value
-                                if (pi < cur.size) app.store.setPages(cur.mapIndexed { j, p ->
-                                    if (j == pi) p.copy(tiles = p.tiles.toMutableList().apply { add(idx.coerceAtMost(size), t) }) else p
+                                app.store.setPages(cur.map { p ->
+                                    if (p.id == id) p.copy(tiles = p.tiles.toMutableList().apply { add(idx.coerceAtMost(size), t) }) else p
                                 })
                                 removed = null
                             }) { Text("Undo remove") }
                         }
                         TextButton(onClick = { renamePage = pageIdx }) { Text("Rename page") }
-                        if (pages.size > 1) TextButton(onClick = {
-                            app.store.setPages(pages.filterIndexed { i, _ -> i != pageIdx }); pageIdx = 0
-                        }) { Text("Delete page", color = LocalGauge.current.alarm) }
-                        TextButton(onClick = { app.store.setPages(Store.defaultPages()); pageIdx = 0 }) { Text("Reset layout") }
+                        if (pages.size > 1) TextButton(onClick = { confirmDeletePage = true }) { Text("Delete page", color = LocalGauge.current.alarm) }
+                        TextButton(onClick = { confirmLayoutReset = true }) { Text("Reset layout") }
                     } else {
                         FilledTonalButton(onClick = onDriveMode) {
                             Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp))

@@ -159,4 +159,28 @@ class TerrainTest {
         assertTrue(a.expectedFuelL > 0)
         assertTrue("no fuel reported, so no deviation", a.deviation.isNaN())
     }
+
+    @Test
+    fun `small GPS anchoring steps don't count as climb when the raw barometer was logged`() {
+        val n = 300
+        val t = LongArray(n) { it * 1000L }
+        val anchored = FloatArray(n) { if (it < 60) 100f else 110f } // 10 m step at the first GPS fix
+        val raw = FloatArray(n) { 100f }
+        val summary = SessionSummary("z", 0, 300, 5.0, 0.0, 60.0, "", "", "", emptyList(), 0)
+        val data = SessionData(summary, mapOf("01.0D" to (t to FloatArray(n) { 60f }), "baro.alt" to (t to anchored), "baro.raw" to (t to raw)))
+        assertEquals(0.0, DriveAnalysis.of(data, car).climbM, 0.01)
+    }
+
+    @Test
+    fun `a fuel total that covers part of the drive isn't compared`() {
+        val n = 600
+        val t = LongArray(n) { it * 1000L }
+        val maf = LongArray(100) { it * 1000L }
+        val summary = SessionSummary("w", 0, 600, 10.0, 0.3, 60.0, "", "", "", emptyList(), 0)
+        val speed = "01.0D" to (t to FloatArray(n) { 60f })
+        val part = DriveAnalysis.of(SessionData(summary, mapOf(speed, "01.10" to (maf to FloatArray(100) { 10f }))), car)
+        assertTrue(part.fuelPartial && part.deviation.isNaN())
+        val full = DriveAnalysis.of(SessionData(summary, mapOf(speed, "01.10" to (t to FloatArray(n) { 10f }))), car)
+        assertTrue(!full.fuelPartial && !full.deviation.isNaN())
+    }
 }

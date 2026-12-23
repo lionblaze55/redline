@@ -1,0 +1,96 @@
+/*
+ * Tests for ObdManager's polling and trip computer against the simulator: what gets polled when
+ * nothing relevant is on screen, and that the trip totals and each recording's own totals are right.
+ */
+package dev.redline.obd
+
+import dev.redline.obd.core.ConnState
+import dev.redline.obd.core.ObdManager
+import dev.redline.obd.core.data.AlertRule
+import dev.redline.obd.core.data.AppSettings
+import dev.redline.obd.core.data.SessionStore
+import dev.redline.obd.core.transport.ConnectTarget
+import dev.redline.obd.core.transport.DemoTransport
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class ObdManagerTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private fun run(record: Boolean, rules: List<AlertRule> = emptyList(), block: suspend (ObdManager) -> Unit) = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val m = ObdManager(
+            scope, { _, _ -> DemoTransport(legacyKLine = false, realisticTiming = false) },
+            { AppSettings(recordSessions = record) }, { emptyList() }, SessionStore(tmp.root), alertRules = { rules },
+        )
+        try {
+            m.connect(TARGET)
+            withTimeout(20_000) { m.state.first { it is ConnState.Connected } }
+            block(m)
+        } finally { m.disconnect(); scope.cancel() }
+    }
+
+    private suspend fun ObdManager.waitFor(key: String) = withTimeout(10_000) { values.first { it.containsKey(key) } }
+
+    @Test fun `fuel is read for the whole recording even with no fuel gauge on screen`() = run(record = true) { m ->
+        m.subscribe("dash", setOf("01.0C"))
+        m.waitFor("01.5E")
+        delay(500)
+        assertTrue(m.values.value["trip.fuel"]!! > 0)
+    }
+
+    @Test fun `trip distance doesn't run on from a speed that is no longer read`() = run(record = false) { m ->
+        m.subscribe("dash", setOf("01.0D"))
+        withTimeout(30_000) { m.values.first { (it["01.0D"] ?: 0.0) > 5 && (it["trip.distance"] ?: 0.0) > 0 } }
+        m.subscribe("dash", setOf("01.05"))
+        delay(700)
+        val before = m.values.value["trip.distance"]!!
+        delay(1_000)
+        assertEquals(before, m.values.value["trip.distance"]!!, 0.0)
+    }
+
+    @Test fun `road grade on its own polls speed`() = run(record = false) { m ->
+        m.subscribe("dash", setOf("calc.grade"))
+        m.waitFor("01.0D")
+    }
+
+    @Test fun `a sensor with an alert is read off screen, one with the alert off isn't`() = run(record = false, rules = listOf(
+        AlertRule("a", "01.5C", above = true, threshold = 130.0),
+        AlertRule("b", "01.0E", above = true, threshold = 130.0, enabled = false),
+    )) { m ->
+        m.subscribe("dash", setOf("01.0C"))
+        m.waitFor("01.5C")
+        assertFalse(m.values.value.containsKey("01.0E"))
+    }
+
+    @Test fun `resetting the trip keeps the recorded drive's own distance`() = run(record = true) { m ->
+        m.subscribe("dash", setOf("01.0D"))
+        withTimeout(30_000) { m.values.first { (it["trip.distance"] ?: 0.0) > 0.02 } }
+        val before = m.values.value["trip.distance"]!!
+        m.resetTrip()
+        delay(100)
+        // The summary file is rewritten every 3 s; read it right after the next write.
+        val old = m.sessions.list().singleOrNull()?.distanceKm
+        val logged = withTimeout(10_000) {
+            var d: Double?
+            do { delay(20); d = m.sessions.list().singleOrNull()?.distanceKm } while (d == null || d == old)
+            d
+        }
+        val trip = m.values.value["trip.distance"]!!
+        assertTrue("logged $logged, $before before the reset and $trip since", logged > trip + before * 0.8)
+    }
+
+    private companion object { val TARGET = ConnectTarget.Demo(false, false) }
+}

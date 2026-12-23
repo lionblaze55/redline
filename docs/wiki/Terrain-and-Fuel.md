@@ -7,7 +7,7 @@ Redline works out how hilly each drive was and how much fuel it should have take
 - **Barometer.** Most mid-range and flagship phones have one. Air pressure falls by about 0.12 hPa per metre of height, so the barometer tracks climbs to about a metre. Weather moves its absolute level, so when GPS has a fix Redline slowly pulls the barometer's reading towards GPS altitude over a few minutes. It needs no permission and runs whenever Redline is connected.
 - **GPS.** Used when the phone has no barometer. GPS altitude wanders by several metres from fix to fix, so changes under about 4 m are ignored. It needs **Log GPS with every drive** turned on in [Settings](Settings-Reference.md).
 
-Opening a door or the HVAC fan changing speed can nudge the barometer for a moment. Real climbs are far slower, so readings are smoothed. Any jump of more than 15 m within a second is treated as a re-anchoring step and ignored, because no car climbs that fast.
+Opening a door or the HVAC fan changing speed can nudge the barometer for a moment. Real climbs are far slower, so readings are smoothed. Climb and grade use the barometer's own reading, before it's lined up with GPS, so that correction never counts as a hill.
 
 ## Live values
 
@@ -61,6 +61,7 @@ Changing the profile's weight, drag area or fuel type after calibrating shifts t
 
 ## Limits
 
+- **Drives recorded before 0.4.3** may only have fuel readings for the time a fuel value was on screen. If they cover less than 80% of the drive, the comparison is left out. If you set a baseline from a drive recorded before 0.4.3, tap **Reset** and set it again from a new one.
 - **Actual fuel** comes from the car's fuel-rate PID, or from airflow if it has none. On cars without a MAF sensor it relies on engine size and VE in the profile, so set those carefully. See [Calculated values](Calculated-Values.md#fuel-flow-and-economy).
 - Wind, wet roads, a roof box or a trailer aren't in the model. Each one shows up as "more than expected", which is right, but they aren't faults.
 - Distance comes from the speed sensor, so a speedometer that reads 3% high makes distance read 3% high too. Grade and economy come out the same either way.

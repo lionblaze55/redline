@@ -23,7 +23,7 @@ A widget showing three live values, the connection status and the adapter name. 
 1. Long-press your home screen, choose **Widgets**, find **Redline** and place it.
 2. Choose its three values under **Home screen widget** (RPM, speed and coolant by default).
 
-It refreshes every few seconds while connected. Android may slow widget updates down to save battery, so it isn't a substitute for the dashboard while driving.
+It refreshes every few seconds while connected, and its three sensors are read even when they aren't on screen. Android may slow widget updates down to save battery, so it isn't a substitute for the dashboard while driving.
 
 ## Broadcast to other apps
 
