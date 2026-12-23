@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -56,12 +57,14 @@ import java.io.File
 /**
  * The bar above the dashboard pages: which car this is, and what can be done with its dashboard.
  *
- * Every vehicle has its own dashboard, so the car name is the one switcher for both. The ⋮ menu
- * holds everything about the layout as a whole: customize it or go back to Auto, copy another
- * car's, and share, save or import it as a file (format in [DashFile]).
+ * Every vehicle has its own dashboard, so the car name is the one switcher for both. On the right,
+ * the pencil changes the layout ([onEdit]; the dashboard screen decides whether that means edit
+ * mode or offering to customize an Auto layout), and the ⋮ menu holds what applies to the
+ * dashboard as a whole: go back to Auto, copy another car's, and share, save or import it as a
+ * file (format in [DashFile]).
  */
 @Composable
-fun CarBar(app: RedlineApp, onCustomize: () -> Unit) {
+fun CarBar(app: RedlineApp, editing: Boolean, onEdit: () -> Unit) {
     val ctx = LocalContext.current
     val profiles by app.store.profiles.collectAsState()
     val settings by app.store.settings.collectAsState()
@@ -97,7 +100,7 @@ fun CarBar(app: RedlineApp, onCustomize: () -> Unit) {
         }
     }
 
-    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       // The car name and Auto badge take all the width the ⋮ button doesn't need, so the button sits at the right edge.
       Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f, fill = false)) {
@@ -129,11 +132,13 @@ fun CarBar(app: RedlineApp, onCustomize: () -> Unit) {
         if (isAuto) Text("Auto", Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(horizontal = 10.dp, vertical = 3.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
+        IconButton(onClick = onEdit) {
+            Icon(if (editing) Icons.Filled.Check else Icons.Filled.Edit, if (editing) "Done" else "Edit layout")
+        }
         Box {
             IconButton(onClick = { dashMenu = true }) { Icon(Icons.Filled.MoreVert, "Dashboard options") }
             DropdownMenu(dashMenu, { dashMenu = false }) {
-                if (isAuto) DropdownMenuItem({ Text("Customize") }, { dashMenu = false; onCustomize() })
-                else DropdownMenuItem({ Text("Reset to Auto") }, { dashMenu = false; confirmReset = true })
+                if (!isAuto) DropdownMenuItem({ Text("Reset to Auto") }, { dashMenu = false; confirmReset = true })
                 if (profiles.size > 1) DropdownMenuItem({ Text("Copy from another car…") }, { dashMenu = false; copying = true })
                 HorizontalDivider()
                 DropdownMenuItem({ Text("Share") }, { dashMenu = false; share(ctx, car.name, pages) })

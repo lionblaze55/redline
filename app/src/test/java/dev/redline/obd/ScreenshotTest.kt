@@ -171,7 +171,8 @@ class ScreenshotTest {
         rule.onNodeWithContentDescription("Choose car").performClick(); pump(600); shotWithWindows("02d-car-menu")
         rule.onAllNodesWithText("My car").onLast().performClick(); pump(400)
         rule.onNodeWithContentDescription("Dashboard options").performClick(); pump(600); shotWithWindows("02e-dash-menu")
-        click("Customize"); shotWithWindows("02f-customize")
+        click("Share"); pump(400) // closes the menu; the share sheet itself doesn't exist under test
+        rule.onNodeWithContentDescription("Edit layout").performClick(); pump(500); shotWithWindows("02f-customize")
         click("Customize"); pump(1_200)
         rule.onAllNodesWithContentDescription("Remove gauge").onFirst().performClick(); pump(500); shot("02b-dashboard-edit")
         rule.onNodeWithText("Undo remove").performClick(); pump(300)

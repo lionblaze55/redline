@@ -14,16 +14,17 @@ A new car starts on **Auto** (the badge next to its name). Auto lays out the pag
 
 - **Drive**: RPM, speed, boost if the car is turbocharged, coolant temperature, instant economy, battery voltage, and oil temperature or engine load if there's room.
 - **Engine**: load, throttle, timing advance, intake temperature, a short-term fuel trim graph, airflow, fuel trims and whatever else the engine reports.
-- **Trip**: trip distance, time, average economy, average speed, fuel used, fuel flow, fuel level, range and a speed graph. Pages with trip figures have a reset button (the circular arrow) next to the pencil.
+- **Trip**: trip distance, time, average economy, average speed, fuel used, fuel flow, fuel level, range and a speed graph. Pages with trip figures have a reset button (the circular arrow) at the end of the row of page chips.
 
 A turbo car whose ECU doesn't report manifold pressure gets [estimated boost](Calculated-Values.md#estimated-boost) instead. Before a car has ever been connected, Auto shows the gauges nearly every car supports.
 
-Auto is rebuilt on each connection, so it can't be edited. To change it, tap the pencil or **⋮ › Customize**: the current layout becomes that car's own and stays the way you leave it. Adding a gauge from Live data or the CAN bus monitor customizes it too. **⋮ › Reset to Auto** goes back.
+Auto is rebuilt on each connection, so it can't be edited. To change it, tap the pencil and choose **Customize**: the current layout becomes that car's own and stays the way you leave it. Adding a gauge from Live data or the CAN bus monitor customizes it too. **⋮ › Reset to Auto** goes back.
 
 ## Copying and sharing
 
-The **⋮** menu at the top right works on the whole dashboard of the car you're looking at:
+The pencil and **⋮** sit together at the top right. The pencil changes the layout; the **⋮** menu works on the whole dashboard of the car you're looking at:
 
+- **Reset to Auto** drops your layout and goes back to the Auto dashboard.
 - **Copy from another car…** replaces it with a copy of another car's dashboard.
 - **Share** sends it as a small file through any app (messages, email, Drive).
 - **Save to a file** writes the same file wherever you choose.
@@ -58,7 +59,7 @@ Tap the pencil icon to enter edit mode (on an Auto dashboard it asks to customiz
 - **The bar along the bottom of each gauge** has arrows to move it earlier or later and an **✕** to remove it. **Undo remove** at the bottom of the page puts the last one back.
 - **Add gauge** appears at the end of the page.
 - **+ Page** adds a page. Tap the current page's chip to rename it.
-- **Rename page**, **Delete page** and **Reset to Auto** are at the bottom. Delete and Reset ask first, because they can't be undone.
+- **Rename page** and **Delete page** are at the bottom. Delete asks first, because it can't be undone.
 
 Tap the check mark to finish. Outside edit mode, long-pressing a gauge also opens its editor.
 

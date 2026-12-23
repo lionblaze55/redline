@@ -149,7 +149,6 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
     var renamePage by remember { mutableStateOf<Int?>(null) }
     var confirmTripReset by remember { mutableStateOf(false) }
     var confirmDeletePage by remember { mutableStateOf(false) }
-    var confirmLayoutReset by remember { mutableStateOf(false) }
     val isAuto by app.store.dashIsAuto.collectAsState()
     var confirmCustomize by remember { mutableStateOf(false) }
     // Switching to a car that's on Auto ends editing.
@@ -163,7 +162,7 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
     val cols = if (landscape) 4 else 2
 
     Column(Modifier.fillMaxSize()) {
-        CarBar(app, onCustomize = { confirmCustomize = true })
+        CarBar(app, editing, onEdit = { if (isAuto) confirmCustomize = true else editing = !editing })
         if (confirmCustomize) AlertDialog(
             onDismissRequest = { confirmCustomize = false },
             title = { Text("Customize this dashboard?") },
@@ -191,9 +190,6 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
             if (!editing && page?.tiles?.any { it.key.startsWith("trip.") } == true) {
                 IconButton(onClick = { confirmTripReset = true }) { Icon(Icons.Filled.Refresh, "Reset trip") }
             }
-            IconButton(onClick = { if (isAuto) confirmCustomize = true else editing = !editing }) {
-                Icon(if (editing) Icons.Filled.Check else Icons.Filled.Edit, if (editing) "Done" else "Edit layout")
-            }
         }
         if (confirmTripReset) AlertDialog(
             onDismissRequest = { confirmTripReset = false },
@@ -211,15 +207,6 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
                 app.store.setPages(pages.filter { it.id != page.id }); pageIdx = 0; confirmDeletePage = false
             }) { Text("Delete", color = LocalGauge.current.alarm) } },
             dismissButton = { TextButton(onClick = { confirmDeletePage = false }) { Text("Cancel") } },
-        )
-        if (confirmLayoutReset) AlertDialog(
-            onDismissRequest = { confirmLayoutReset = false },
-            title = { Text("Reset to Auto?") },
-            text = { Text("All of this car's pages and gauges are replaced by the Auto layout, which follows the sensors the car reports. This can't be undone.") },
-            confirmButton = { TextButton(onClick = {
-                app.store.resetDashToAuto(); pageIdx = 0; confirmLayoutReset = false
-            }) { Text("Reset", color = LocalGauge.current.alarm) } },
-            dismissButton = { TextButton(onClick = { confirmLayoutReset = false }) { Text("Cancel") } },
         )
         LazyVerticalGrid(
             columns = GridCells.Fixed(cols),
@@ -282,7 +269,6 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
                         }
                         TextButton(onClick = { renamePage = pageIdx }) { Text("Rename page") }
                         if (pages.size > 1) TextButton(onClick = { confirmDeletePage = true }) { Text("Delete page", color = LocalGauge.current.alarm) }
-                        TextButton(onClick = { confirmLayoutReset = true }) { Text("Reset to Auto") }
                     } else {
                         FilledTonalButton(onClick = onDriveMode) {
                             Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp))
