@@ -9,6 +9,10 @@
  */
 package dev.redline.obd.ui.screens
 
+import dev.redline.obd.core.transport.DemoTransport
+import dev.redline.obd.core.data.VehicleProfile
+import dev.redline.obd.core.data.SessionStore
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.combinedClickable
 import android.content.Intent
@@ -83,6 +87,37 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
+/**
+ * Which car a drive belongs to, as (group key, name to show). In order: the car it was recorded
+ * for; the simulator; a car that has since been deleted (its old name); and for drives from before
+ * cars were recorded, whichever car has the drive's VIN. Otherwise it's unassigned.
+ */
+fun driveCar(s: SessionSummary, profiles: List<VehicleProfile>): Pair<String, String> {
+    profiles.firstOrNull { it.id == s.carId }?.let { return it.id to it.name }
+    if (s.carId == SessionStore.SIMULATOR || (s.carId.isEmpty() && s.vehicle == DemoTransport.VIN)) return SessionStore.SIMULATOR to "Simulator"
+    if (s.carId.isNotEmpty() && s.carName.isNotBlank()) return "gone:${s.carName}" to s.carName
+    if (s.vehicle.isNotBlank()) profiles.firstOrNull { it.vin == s.vehicle }?.let { return it.id to it.name }
+    return "" to "No car"
+}
+
+/** A list of the user's cars to pick one from, for moving drives to a car. */
+@Composable
+private fun CarChooser(title: String, profiles: List<VehicleProfile>, onDismiss: () -> Unit, onPick: (VehicleProfile) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                profiles.forEach { p ->
+                    Text(p.name, Modifier.fillMaxWidth().clickable { onPick(p) }.padding(vertical = 14.dp), style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
 @Composable
 fun SessionsScreen(app: RedlineApp, onReplay: () -> Unit = {}) {
     var open by remember { mutableStateOf<String?>(null) }
@@ -99,6 +134,14 @@ fun SessionsScreen(app: RedlineApp, onReplay: () -> Unit = {}) {
     var selecting by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf(emptySet<String>()) }
     var confirmBulk by remember { mutableStateOf(false) }
+    var assignBulk by remember { mutableStateOf(false) }
+    val profiles by app.store.profiles.collectAsState()
+    // Which car's drives to show: a group key from driveCar, or null for all.
+    var carFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    val cars = remember(sessions, profiles) { sessions.associate { it.id to driveCar(it, profiles) } }
+    val groups = remember(cars) { cars.values.groupingBy { it }.eachCount().toList().sortedWith(compareBy({ it.first.first.isEmpty() }, { it.first.second })) }
+    if (carFilter != null && groups.none { it.first.first == carFilter }) carFilter = null
+    val shown = sessions.filter { carFilter == null || cars[it.id]?.first == carFilter }
     // The drive being recorded can't be deleted from under the recorder.
     val live = if (recording) app.obd.recordingId else null
     fun stopSelecting() { selecting = false; picked = emptySet() }
@@ -122,6 +165,13 @@ fun SessionsScreen(app: RedlineApp, onReplay: () -> Unit = {}) {
         dismissButton = { TextButton(onClick = { confirmBulk = false }) { Text("Cancel") } },
     )
 
+    if (assignBulk) CarChooser(if (picked.size == 1) "Which car was this drive in?" else "Which car were these ${picked.size} drives in?", profiles,
+        onDismiss = { assignBulk = false }) { p ->
+        val ids = picked
+        assignBulk = false; stopSelecting()
+        scope.launch { withContext(Dispatchers.IO) { ids.forEach { app.obd.sessions.setCar(it, p.id, p.name) } }; refresh++ }
+    }
+
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         item {
             if (recording) {
@@ -143,7 +193,15 @@ fun SessionsScreen(app: RedlineApp, onReplay: () -> Unit = {}) {
         if (sessions.isEmpty()) item {
             EmptyState("No drives yet", "Every connected drive is recorded automatically. You'll find them here with graphs and CSV export.")
         } else item {
-            val deletable = sessions.map { it.id }.filter { it != live }
+            // One chip per car that has drives, so the list can be narrowed to a single car.
+            if (groups.size > 1) LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item { FilterChip(carFilter == null, { carFilter = null; picked = emptySet() }, label = { Text("All cars") }) }
+                items(groups) { (car, count) ->
+                    FilterChip(carFilter == car.first, { carFilter = if (carFilter == car.first) null else car.first; picked = emptySet() },
+                        label = { Text("${car.second} · $count") })
+                }
+            }
+            val deletable = shown.map { it.id }.filter { it != live }
             if (!selecting) Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { SectionLabel("Drives") }
                 TextButton(onClick = { selecting = true }) { Text("Select") }
@@ -152,13 +210,14 @@ fun SessionsScreen(app: RedlineApp, onReplay: () -> Unit = {}) {
                 TextButton(onClick = { picked = if (picked.size == deletable.size) emptySet() else deletable.toSet() }) {
                     Text(if (picked.size == deletable.size) "None" else "All")
                 }
+                TextButton(enabled = picked.isNotEmpty(), onClick = { assignBulk = true }) { Text("Car") }
                 TextButton(enabled = picked.isNotEmpty(), onClick = { confirmBulk = true }) {
                     Text("Delete", color = if (picked.isNotEmpty()) g.alarm else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 TextButton(onClick = { stopSelecting() }) { Text("Done") }
             }
         }
-        items(sessions, key = { it.id }) { s ->
+        items(shown, key = { it.id }) { s ->
             val isLive = s.id == live
             fun toggle() { if (!isLive) picked = if (s.id in picked) picked - s.id else picked + s.id }
             Panel(Modifier.padding(bottom = 10.dp).combinedClickable(
@@ -168,7 +227,11 @@ fun SessionsScreen(app: RedlineApp, onReplay: () -> Unit = {}) {
               Row(verticalAlignment = Alignment.CenterVertically) {
                 if (selecting) Checkbox(s.id in picked, { toggle() }, Modifier.padding(end = 4.dp), enabled = !isLive)
                 Column(Modifier.weight(1f)) {
-                Text(if (isLive) s.title + " · recording" else s.title, style = MaterialTheme.typography.titleSmall)
+                // The car first: it's what tells one drive from another at a glance.
+                val car = cars[s.id]
+                Text(car?.second ?: "No car", style = MaterialTheme.typography.titleSmall,
+                    color = if (car?.first.isNullOrEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+                Text(if (isLive) s.title + " · recording" else s.title, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     Stat("Time", UnitFormatter.duration(s.durationS.toDouble()))
@@ -177,10 +240,6 @@ fun SessionsScreen(app: RedlineApp, onReplay: () -> Unit = {}) {
                     if (s.fuelL > 0.05 && s.distanceKm > 0.5) {
                         Stat("Average", String.format(Locale.US, "%.1f %s", fmt.convert(Quantity.ECONOMY, s.fuelL / s.distanceKm * 100), fmt.unit(Quantity.ECONOMY)))
                     }
-                }
-                if (s.vehicle.isNotBlank()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(s.vehicle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 }
               }
@@ -206,14 +265,26 @@ fun SessionViewer(app: RedlineApp, id: String, onBack: () -> Unit, onReplay: () 
     val custom by app.store.customPids.collectAsState()
     val fmt = remember(settings) { UnitFormatter(settings) }
     val g = LocalGauge.current
-    val data by produceState<SessionData?>(null, id) { value = withContext(Dispatchers.IO) { app.obd.sessions.load(id) } }
+    val loaded by produceState<SessionData?>(null, id) { value = withContext(Dispatchers.IO) { app.obd.sessions.load(id) } }
+    val profiles by app.store.profiles.collectAsState()
+    // "Change" under Summary moves the drive to another car; shown straight away without re-reading the log.
+    var movedTo by remember(id) { mutableStateOf<VehicleProfile?>(null) }
+    var choosingCar by remember { mutableStateOf(false) }
+    val data = remember(loaded, movedTo) {
+        val l = loaded; val m = movedTo
+        if (l == null || m == null) l else SessionData(l.summary.copy(carId = m.id, carName = m.name), l.series)
+    }
+    if (choosingCar) CarChooser("Which car was this drive in?", profiles, onDismiss = { choosingCar = false }) { p ->
+        choosingCar = false; movedTo = p
+        scope.launch(Dispatchers.IO) { app.obd.sessions.setCar(id, p.id, p.name) }
+    }
     val selected = remember { mutableStateListOf<String>() }
     var cursor by remember { mutableStateOf<Float?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
 
     val d = data
-    LaunchedEffect(d) {
+    LaunchedEffect(loaded) {
         if (d != null && selected.isEmpty()) {
             listOf("01.0C", "01.0D", "calc.boost", "01.05").filter { d.series.containsKey(it) }.take(3).forEach { selected += it }
         }
@@ -328,6 +399,10 @@ fun SessionViewer(app: RedlineApp, id: String, onBack: () -> Unit, onReplay: () 
             SectionLabel("Summary")
             Panel(padding = false) {
                 val s = d.summary
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { KeyValue("Car", driveCar(s, profiles).second) }
+                    if (s.id != app.obd.recordingId) TextButton(onClick = { choosingCar = true }, modifier = Modifier.padding(end = 8.dp)) { Text("Change") }
+                }
                 KeyValue("Duration", UnitFormatter.duration(s.durationS.toDouble()))
                 KeyValue("Distance", String.format(Locale.US, "%.1f %s", fmt.convert(Quantity.DISTANCE, s.distanceKm), fmt.unit(Quantity.DISTANCE)))
                 KeyValue("Top speed", String.format(Locale.US, "%.0f %s", fmt.convert(Quantity.SPEED, s.maxSpeedKmh), fmt.unit(Quantity.SPEED)))

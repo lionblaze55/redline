@@ -115,5 +115,21 @@ class ObdManagerTest {
         withTimeout(10_000) { m.values.first { !it.containsKey("01.0E") && !it.containsKey("calc.afr") && it.containsKey("01.0C") } }
     }
 
+    @Test fun `a simulator drive is filed under the simulator, and can be moved to a car`() = run(record = true) { m ->
+        m.subscribe("dash", setOf("01.0C"))
+        m.waitFor("01.0C")
+        val s = withTimeout(10_000) { var x = m.sessions.list().singleOrNull(); while (x == null || x.carId.isEmpty()) { delay(50); x = m.sessions.list().singleOrNull() }; x }
+        assertEquals(SessionStore.SIMULATOR, s.carId)
+        // Old logs have no car at all; setCar is how they get one.
+        val dir = tmp.newFolder()
+        java.io.File(dir, "old.properties").writeText("start=1\nduration=60\n")
+        java.io.File(dir, "old.csv").writeText("t_ms,key,value\n")
+        val store = SessionStore(dir)
+        assertEquals("", store.summary("old")!!.carId)
+        store.setCar("old", "volvo", "S70")
+        assertEquals("volvo" to "S70", store.summary("old")!!.let { it.carId to it.carName })
+        assertEquals(60L, store.summary("old")!!.durationS)
+    }
+
     private companion object { val TARGET = ConnectTarget.Demo(false, false) }
 }

@@ -4,6 +4,14 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## [0.5.1] - 2026-12-23
+
+### Added
+- Drives are tied to a car. Each drive in Logs shows its car, chips at the top filter the list to one car, and a drive (or several at once) can be moved to another car. Older drives are matched by VIN where possible.
+
+### Changed
+- On the dashboard, the pencil and ⋮ menu sit together at the top right. Customize is on the pencil and Reset to Auto is in the menu, each in one place only.
+
 ## [0.5.0] - 2026-12-23
 
 ### Added

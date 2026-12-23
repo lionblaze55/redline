@@ -54,8 +54,8 @@ import kotlin.math.abs
 fun DriveTerrainSection(app: RedlineApp, d: SessionData, fmt: UnitFormatter) {
     val profiles by app.store.profiles.collectAsState()
     val settings by app.store.settings.collectAsState()
-    // The profile whose VIN matches the drive, otherwise the one currently selected.
-    val profile = profiles.firstOrNull { it.vin.isNotBlank() && it.vin == d.summary.vehicle }
+    // The car the drive belongs to, otherwise the one currently selected.
+    val profile = profiles.firstOrNull { it.id == driveCar(d.summary, profiles).first }
         ?: profiles.firstOrNull { it.id == settings.activeProfile } ?: profiles.first()
     val a by produceState<DriveAnalysis?>(null, d, profile) {
         value = withContext(Dispatchers.Default) { runCatching { DriveAnalysis.of(d, profile) }.getOrNull() }

@@ -54,6 +54,13 @@ data class SessionSummary(
     val protocol: String,
     val keys: List<String>,
     val sizeBytes: Long,
+    /**
+     * Which of the user's vehicles this drive belongs to: the profile's id, or
+     * [SessionStore.SIMULATOR]. Empty on drives recorded before 0.5.1 (the Logs screen then falls
+     * back to matching the VIN). [carName] is the name at the time, kept for cars deleted since.
+     */
+    val carId: String = "",
+    val carName: String = "",
 ) {
     val title: String get() = SimpleDateFormat("EEE d MMM · HH:mm", Locale.getDefault()).format(Date(start))
 }
@@ -68,8 +75,8 @@ class SessionData(val summary: SessionSummary, val series: Map<String, Pair<Long
  *  - <id>.csv: long-format samples, one per line: `t_ms,key,value` where t_ms is milliseconds
  *    since the start and value is in canonical units. Long format means the set of logged values
  *    can change mid-drive (switching dashboard pages) without breaking anything.
- *  - <id>.properties: summary (start, duration, distance, fuel, max speed, VIN, adapter,
- *    protocol and the list of keys). Rewritten every few seconds while recording, so a crash or
+ *  - <id>.properties: summary (start, duration, distance, fuel, max speed, VIN, which vehicle,
+ *    adapter, protocol and the list of keys). Rewritten every few seconds while recording, so a crash or
  *    force-stop still leaves a usable log.
  */
 class SessionStore(private val dir: File) {
@@ -87,6 +94,9 @@ class SessionStore(private val dir: File) {
         var vehicle = ""
         var adapter = ""
         var protocol = ""
+        /** The vehicle this drive belongs to; see [SessionSummary.carId]. */
+        var carId = ""
+        var carName = ""
         private var closed = false
 
         init { writer.write("t_ms,key,value\n") }
@@ -135,6 +145,8 @@ class SessionStore(private val dir: File) {
             p["vehicle"] = vehicle
             p["adapter"] = adapter
             p["protocol"] = protocol
+            p["carId"] = carId
+            p["car"] = carName
             p["keys"] = keys.joinToString(";")
             File(dir, "$id.properties").outputStream().use { p.store(it, "Redline session") }
         }
@@ -173,7 +185,26 @@ class SessionStore(private val dir: File) {
             protocol = p.getProperty("protocol") ?: "",
             keys = p.getProperty("keys")?.split(';')?.filter { it.isNotBlank() } ?: emptyList(),
             sizeBytes = File(dir, "$id.csv").length(),
+            carId = p.getProperty("carId") ?: "",
+            carName = p.getProperty("car") ?: "",
         )
+    }
+
+    /** Move a finished drive to another vehicle. Only the summary file changes. */
+    fun setCar(id: String, carId: String, carName: String) {
+        val pf = File(dir, "$id.properties")
+        if (!pf.exists()) return
+        val p = Properties()
+        runCatching {
+            pf.inputStream().use { p.load(it) }
+            p["carId"] = carId; p["car"] = carName
+            pf.outputStream().use { p.store(it, "Redline session") }
+        }
+    }
+
+    companion object {
+        /** [SessionSummary.carId] of drives recorded on the built-in simulator. */
+        const val SIMULATOR = "simulator"
     }
 
     /** Read a whole recording into memory, for the log viewer, replay and export. */

@@ -12,7 +12,17 @@ Every connection is recorded automatically while **Record every drive** is on (M
 - G-meter values, if **G-meter from the accelerometer** is on.
 - The VIN, adapter and protocol, for reference.
 
-The log list shows each drive's date, distance, duration and top speed, with totals at the top.
+The log list shows each drive's car, date, distance, duration and top speed.
+
+## Which car a drive belongs to
+
+Every drive is filed under the car that was selected when it was recorded (or the one Redline recognised by its VIN). Drives on the built-in simulator are filed under **Simulator**.
+
+- The car's name is the first line of each drive in the list.
+- When you have drives from more than one car, chips at the top of the list narrow it to one car. **All cars** shows everything again.
+- To move a drive, open it and tap **Change** next to **Car** under Summary. To move several, tap **Select**, tick them, then **Car**.
+
+Drives recorded before version 0.5.1 are matched by VIN where the car reported one. The rest show **No car** until you move them.
 
 ## The drive viewer
 
@@ -28,7 +38,7 @@ Tap a drive to open it.
 
 ## Deleting several drives
 
-In the list, tap **Select** or long-press a drive. Tap drives to tick them, or **All**, then **Delete**. The drive being recorded can't be selected.
+In the list, tap **Select** or long-press a drive. Tap drives to tick them, or **All** (every drive shown, so pick a car's chip first to select just that car's), then **Delete**. The drive being recorded can't be selected.
 
 ## CSV export format
 

@@ -377,12 +377,14 @@ class ObdManager(
             recorderTripBase = tripDistance
             recorderFuelBase = tripFuel
             _recording.value = true
+            tagRecording(target)
         }
         runCatching { sess.readVehicleInfo() }.getOrNull()?.let {
             _vehicle.value = it
             recorder?.vehicle = it.vin ?: ""
         }
         onCarIdentified(_vehicle.value?.vin, info.supportedPids, target)
+        tagRecording(target) // recognising the car by its VIN may just have switched vehicles
         pollLoop(sess)
     }
 
@@ -775,6 +777,13 @@ class ObdManager(
             Calculated.BOOST.key, Calculated.BOOST_EST.key, Calculated.AFR.key, Calculated.MAF_EST.key, Calculated.POWER.key,
             Calculated.TORQUE_EST.key, Calculated.FUEL_RATE.key, Calculated.ECONOMY.key, Calculated.RANGE.key,
         )
+    }
+
+    /** Label the drive being recorded with the vehicle it belongs to (the active one, or the simulator). */
+    private fun tagRecording(target: ConnectTarget) {
+        val r = recorder ?: return
+        if (target is ConnectTarget.Demo) { r.carId = SessionStore.SIMULATOR; r.carName = "Simulator" }
+        else profile().let { r.carId = it.id; r.carName = it.name }
     }
 
     /** The id of the drive being recorded right now, or null. The Logs screen won't delete this one. */

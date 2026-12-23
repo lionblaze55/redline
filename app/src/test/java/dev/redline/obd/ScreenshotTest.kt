@@ -228,6 +228,34 @@ class ScreenshotTest {
         org.junit.Assert.assertEquals("1998 Volvo S70", result?.name)
     }
 
+    /** The Logs list with drives from two cars, the simulator and one old unassigned drive. */
+    @Test fun logsByCar() {
+        Assume.assumeTrue(screens())
+        val app = ApplicationProvider.getApplicationContext<RedlineApp>()
+        app.store.setProfiles(listOf(
+            dev.redline.obd.core.data.VehicleProfile("s70", "1998 Volvo S70", turbo = true),
+            dev.redline.obd.core.data.VehicleProfile("civic", "2012 Honda Civic"),
+        ))
+        val dir = File(app.filesDir, "sessions").apply { mkdirs() }
+        val day = 86_400_000L
+        val now = System.currentTimeMillis()
+        listOf(
+            listOf("a", now - 2 * 3_600_000, 1260, 14.2, 1.31, 96.0, "carId=s70\ncar=1998 Volvo S70"),
+            listOf("b", now - day, 2400, 31.0, 2.02, 113.0, "carId=civic\ncar=2012 Honda Civic"),
+            listOf("c", now - 2 * day, 540, 4.1, 0.52, 61.0, "carId=s70\ncar=1998 Volvo S70"),
+            listOf("d", now - 3 * day, 90, 1.8, 0.12, 120.0, "carId=simulator\ncar=Simulator"),
+            listOf("e", now - 9 * day, 1500, 18.5, 1.6, 104.0, ""),
+        ).forEach { r ->
+            val id = r[0]; val start = r[1]; val dur = r[2]; val km = r[3]; val fuel = r[4]; val top = r[5]; val car = r[6]
+            File(dir, "$id.properties").writeText("start=$start\nduration=$dur\ndistance=$km\nfuel=$fuel\nmaxSpeed=$top\nkeys=01.0C;01.0D\n$car\n")
+            File(dir, "$id.csv").writeText("t_ms,key,value\n0,01.0C,900\n")
+        }
+        rule.setContent { RedlineTheme(ThemeMode.DARK) { RedlineRoot(app, onImmersive = {}, initialTab = Tab.LOGS) } }
+        pump(1_500); shot("50-logs-by-car")
+        click("1998 Volvo S70 · 2"); shot("51-logs-one-car")
+        click("Select"); click("All"); shot("52-logs-select")
+    }
+
     /** The update popup and the Settings › Updates section, with a made-up newer release. */
     @Test fun updates() {
         Assume.assumeTrue(screens())
