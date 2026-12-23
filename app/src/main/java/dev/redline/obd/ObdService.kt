@@ -1,5 +1,6 @@
 package dev.redline.obd
 
+import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
@@ -57,7 +58,7 @@ class ObdService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun tryForeground(n: android.app.Notification, type: Int): Boolean =
+    private fun tryForeground(n: Notification, type: Int): Boolean =
         runCatching { ServiceCompat.startForeground(this, 1, n, type) }.isSuccess
 
     override fun onDestroy() {

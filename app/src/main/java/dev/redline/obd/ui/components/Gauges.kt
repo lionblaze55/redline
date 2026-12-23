@@ -33,14 +33,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -244,14 +245,14 @@ fun BarGauge(m: GaugeModel, modifier: Modifier = Modifier) {
             Column {
                 Canvas(Modifier.fillMaxWidth().height((h * 0.09f).coerceIn(6f, 16f).dp)) {
                     val r = size.height / 2
-                    drawRoundRect(c.track, cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r))
+                    drawRoundRect(c.track, cornerRadius = CornerRadius(r, r))
                     listOfNotNull(m.warn?.let { it to c.warn }, m.alarm?.let { it to c.alarm }).forEach { (th, zc) ->
                         val x = size.width * ((th - m.min) / (m.max - m.min)).toFloat().coerceIn(0f, 1f)
                         drawLine(zc, Offset(x, -2f), Offset(x, size.height + 2f), strokeWidth = 3f)
                     }
                     if (m.value != null) drawRoundRect(
                         col, size = Size(max(size.height, size.width * anim), size.height),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                        cornerRadius = CornerRadius(r, r),
                     )
                 }
                 Spacer(Modifier.height(4.dp))
@@ -391,7 +392,7 @@ fun LineChart(
             if (th.first in lo..hi) {
                 val y = size.height - (th.first - lo) / (hi - lo) * size.height
                 drawLine(th.second.copy(alpha = 0.6f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.5f,
-                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
             }
         }
         for (s in all) {

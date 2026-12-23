@@ -1,5 +1,10 @@
 package dev.redline.obd.core.transport
 
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -8,11 +13,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlin.math.PI
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
  * A software ELM327 v1.5 talking to a simulated car. It honours ATE/ATL/ATS/ATH and the other AT
@@ -154,7 +154,7 @@ class DemoTransport(
         c == "S1" -> { spaces = true; "OK" }
         c == "H0" -> { headers = false; "OK" }
         c == "H1" -> { headers = true; "OK" }
-        c == "RV" -> String.format(java.util.Locale.US, "%.1fV", if (engineRunning()) 14.1 else 12.5)
+        c == "RV" -> String.format(Locale.US, "%.1fV", if (engineRunning()) 14.1 else 12.5)
         c == "DPN" -> if (!busUp) "0" else (if (protocolAuto) "A" else "") + (if (legacyKLine) "3" else "6")
         c == "DP" -> if (legacyKLine) "AUTO, ISO 9141-2" else "AUTO, ISO 15765-4 (CAN 11/500)"
         c.startsWith("SP") || c.startsWith("TP") -> {

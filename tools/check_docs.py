@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the wiki pages in docs/wiki: every link to another page points at a page that exists,
-and every #anchor points at a heading on that page. Also checks the generated sensor reference
-is up to date. Run from anywhere; CI runs it on every push.
+and every #anchor points at a heading on that page; every source file a page names exists; and
+the generated sensor reference is up to date. Run from anywhere; CI runs it on every push.
 
     python3 tools/check_docs.py
 """
@@ -12,6 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WIKI = ROOT / "docs" / "wiki"
+SRC = ROOT / "app" / "src" / "main" / "java" / "dev" / "redline" / "obd"
+KOTLIN = re.compile(r"`([A-Za-z/]*[A-Za-z]+\.kt)`")
 LINK = re.compile(r"\]\(([^)#\s]+\.md)?(#[^)\s]+)?\)")
 
 
@@ -51,6 +53,13 @@ def main() -> int:
                          capture_output=True, text=True)
     if gen.returncode != 0:
         problems.append(gen.stderr.strip() or gen.stdout.strip())
+    # A wiki page or the contributing guide that names a source file must name one that exists.
+    names = {f.name for f in (ROOT / "app" / "src").rglob("*.kt")}
+    rel = {str(f.relative_to(SRC)) for f in SRC.rglob("*.kt")}
+    for page in list(pages.values()) + [ROOT / "CONTRIBUTING.md"]:
+        for ref in sorted(set(KOTLIN.findall(page.read_text()))):
+            if (ref not in rel) if "/" in ref else (ref not in names):
+                problems.append(f"{page.name}: mentions {ref}, which doesn't exist")
     for p in problems:
         print(p)
     print(f"Checked {len(pages)} wiki pages: {len(problems)} problem(s).")

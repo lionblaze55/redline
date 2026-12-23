@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -51,7 +52,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
@@ -99,14 +99,16 @@ import dev.redline.obd.core.data.MetricCatalog
 import dev.redline.obd.core.data.Tile
 import dev.redline.obd.core.data.TileStyle
 import dev.redline.obd.core.data.UnitFormatter
+import dev.redline.obd.core.obd.Glossary
 import dev.redline.obd.core.obd.Metric
+import dev.redline.obd.ui.components.AlertBanner
 import dev.redline.obd.ui.components.GaugeModel
 import dev.redline.obd.ui.components.GaugeTile
 import dev.redline.obd.ui.components.Segmented
 import dev.redline.obd.ui.theme.DashGauge
 import dev.redline.obd.ui.theme.LocalGauge
-import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /**
  * Build the GaugeModel for one tile: metric, display range, current value and history in display
@@ -146,7 +148,7 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
     var removed by remember { mutableStateOf<Triple<String, Int, Tile>?>(null) }
     LaunchedEffect(editing) { if (!editing) removed = null }
     var editTile by remember { mutableStateOf<Pair<Int, Tile?>?>(null) } // page index, tile (null = new)
-    var explain by remember { mutableStateOf<dev.redline.obd.core.obd.Metric?>(null) } // gauge tapped: say what it is
+    var explain by remember { mutableStateOf<Metric?>(null) } // gauge tapped: say what it is
     var renamePage by remember { mutableStateOf<Int?>(null) }
     var confirmTripReset by remember { mutableStateOf(false) }
     var confirmDeletePage by remember { mutableStateOf(false) }
@@ -170,7 +172,7 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
                 onDismissRequest = { explain = null },
                 title = { Text(m.name) },
                 text = {
-                    Text(dev.redline.obd.core.obd.Glossary.explain(m.key)
+                    Text(Glossary.explain(m.key)
                         ?: if (m.key.startsWith("custom.")) "A custom PID you added under More › Custom PIDs."
                         else if (m.key.startsWith("can.")) "A signal read from the car's CAN bus using your DBC file."
                         else "A value reported by the car.")
@@ -226,7 +228,7 @@ fun DashboardScreen(app: RedlineApp, onDriveMode: () -> Unit) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(cols),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+            contentPadding = PaddingValues(12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -491,7 +493,7 @@ fun DriveMode(app: RedlineApp, onExit: () -> Unit, onConnect: () -> Unit) {
                 }
             }
 
-            dev.redline.obd.ui.components.AlertBanner(app, Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
+            AlertBanner(app, Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
             AnimatedVisibility(overlay, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
                 Box(Modifier.fillMaxSize()) {
                     Row(Modifier.align(Alignment.TopEnd).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

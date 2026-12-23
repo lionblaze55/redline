@@ -1,26 +1,22 @@
 package dev.redline.obd
 
 import android.content.Context
+import androidx.core.content.edit
 import dev.redline.obd.core.can.Dbc
 import dev.redline.obd.core.data.AlertRule
 import dev.redline.obd.core.data.AppSettings
 import dev.redline.obd.core.data.AutoDash
-import dev.redline.obd.core.data.VehicleProfile
 import dev.redline.obd.core.data.CustomPid
 import dev.redline.obd.core.data.DashPage
-import dev.redline.obd.core.data.EconomyUnit
 import dev.redline.obd.core.data.FuelType
-import dev.redline.obd.core.data.PressureUnit
-import dev.redline.obd.core.data.ThemeMode
-import dev.redline.obd.core.data.Tile
-import dev.redline.obd.core.data.TileStyle
-import dev.redline.obd.core.obd.ObdProtocol
+import dev.redline.obd.core.data.VehicleProfile
+import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.UUID
 
 /**
  * Everything the user configures, persisted in the "redline" SharedPreferences file:
@@ -53,7 +49,7 @@ class Store(private val context: Context) {
         val before = _settings.value.activeProfile
         val s = f(_settings.value)
         _settings.value = s
-        prefs.edit().apply {
+        prefs.edit {
             putBoolean("imperial", s.imperial)
             putString("pressure", s.pressureUnit.name)
             putString("economy", s.economyUnit.name)
@@ -89,7 +85,7 @@ class Store(private val context: Context) {
             putString("hiddenSensors", s.hiddenSensors.joinToString(","))
             putBoolean("checkUpdatesOnLaunch", s.checkUpdatesOnLaunch)
             putBoolean("updatePopup", s.updatePopup)
-        }.apply()
+        }
         if (s.activeProfile != before) refreshDash()
     }
 
@@ -179,7 +175,7 @@ class Store(private val context: Context) {
     private fun saveDash() {
         val o = JSONObject()
         for ((id, pages) in customDash) o.put(id, DashFile.pagesToJson(pages))
-        prefs.edit().putString("dashboards", o.toString()).apply()
+        prefs.edit { putString("dashboards", o.toString()) }
     }
 
     /**
@@ -218,7 +214,7 @@ class Store(private val context: Context) {
                 detected[id] = supported
                 val o = JSONObject()
                 for ((k, v) in detected) o.put(k, JSONArray(v.sorted()))
-                prefs.edit().putString("detected", o.toString()).apply()
+                prefs.edit { putString("detected", o.toString()) }
             }
         } else simulated = supported
         refreshDash()
@@ -266,7 +262,7 @@ class Store(private val context: Context) {
             put("header", c.header); put("equation", c.equation); put("min", c.min); put("max", c.max)
             put("unit", c.unit); put("decimals", c.decimals)
         })
-        prefs.edit().putString("custom", arr.toString()).apply()
+        prefs.edit { putString("custom", arr.toString()) }
     }
 
     private fun loadCustom(): List<CustomPid> {
@@ -304,7 +300,7 @@ class Store(private val context: Context) {
             put("fuelFactor", p.fuelModelFactor); put("fuelBaseline", p.fuelBaseline)
             put("turbo", p.turbo); put("year", p.year); put("spec", p.spec)
         })
-        prefs.edit().putString("profiles", arr.toString()).apply()
+        prefs.edit { putString("profiles", arr.toString()) }
         // A deleted vehicle takes its dashboard with it; a changed one (turbo ticked) may change Auto.
         synchronized(this) {
             val ids = l.map { it.id }.toSet()
@@ -351,7 +347,7 @@ class Store(private val context: Context) {
         for (a in list) arr.put(JSONObject().apply {
             put("id", a.id); put("key", a.key); put("above", a.above); put("t", a.threshold); put("on", a.enabled)
         })
-        prefs.edit().putString("alerts", arr.toString()).apply()
+        prefs.edit { putString("alerts", arr.toString()) }
     }
 
     /**
@@ -375,7 +371,7 @@ class Store(private val context: Context) {
 
     // ------------------------------------------------------------------ DBC (CAN signal definitions)
 
-    private val dbcFile get() = java.io.File(context.filesDir, "current.dbc")
+    private val dbcFile get() = File(context.filesDir, "current.dbc")
     private val _dbc = MutableStateFlow(loadDbc())
     val dbc: StateFlow<Dbc?> = _dbc.asStateFlow()
 
@@ -384,9 +380,9 @@ class Store(private val context: Context) {
      * launch.
      */
     fun setDbc(name: String, text: String?) {
-        if (text == null) { dbcFile.delete(); prefs.edit().remove("dbcName").apply(); _dbc.value = null; return }
+        if (text == null) { dbcFile.delete(); prefs.edit { remove("dbcName") }; _dbc.value = null; return }
         dbcFile.writeText(text)
-        prefs.edit().putString("dbcName", name).apply()
+        prefs.edit { putString("dbcName", name) }
         _dbc.value = Dbc.parse(name, text)
     }
 

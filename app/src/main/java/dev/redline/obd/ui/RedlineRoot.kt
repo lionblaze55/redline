@@ -1,12 +1,10 @@
 package dev.redline.obd.ui
 
-import dev.redline.obd.ui.components.UpdatePopup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,7 +43,9 @@ import androidx.compose.ui.unit.sp
 import dev.redline.obd.RedlineApp
 import dev.redline.obd.core.ConnState
 import dev.redline.obd.core.obd.Calculated
+import dev.redline.obd.ui.components.AlertBanner
 import dev.redline.obd.ui.components.StatusDot
+import dev.redline.obd.ui.components.UpdatePopup
 import dev.redline.obd.ui.screens.ConnectSheet
 import dev.redline.obd.ui.screens.DashboardScreen
 import dev.redline.obd.ui.screens.DiagnoseScreen
@@ -133,7 +133,7 @@ fun RedlineRoot(
                 Tab.LOGS -> SessionsScreen(app, onReplay = { tab = Tab.DASH })
                 Tab.MORE -> MoreScreen(app, initialSub, perfTab, autoMonitor)
             }
-            dev.redline.obd.ui.components.AlertBanner(app, Modifier.align(Alignment.TopCenter))
+            AlertBanner(app, Modifier.align(Alignment.TopCenter))
         }
     }
 

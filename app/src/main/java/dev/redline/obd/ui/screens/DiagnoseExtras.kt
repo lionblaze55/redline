@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,8 +47,8 @@ import dev.redline.obd.ui.components.SectionLabel
 import dev.redline.obd.ui.components.StatusDot
 import dev.redline.obd.ui.theme.LocalGauge
 import dev.redline.obd.ui.theme.Numeric
-import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /** ABS, airbag, body, transmission... via UDS/KWP on CAN. */
 @Composable
@@ -68,7 +69,7 @@ fun ModulesSection(app: RedlineApp, protocol: ObdProtocol, autoScan: Boolean = f
             progress = null
         }
     }
-    androidx.compose.runtime.LaunchedEffect(autoScan) { if (autoScan && modules == null && progress == null) scan() }
+    LaunchedEffect(autoScan) { if (autoScan && modules == null && progress == null) scan() }
     SectionLabel("All modules")
     Panel(padding = false) {
         val list = modules
@@ -153,7 +154,7 @@ fun TestResultsSection(app: RedlineApp, protocol: ObdProtocol, autoRead: Boolean
             busy = null
         }
     }
-    androidx.compose.runtime.LaunchedEffect(autoRead) { if (autoRead && results == null && busy == null) read() }
+    LaunchedEffect(autoRead) { if (autoRead && results == null && busy == null) read() }
     SectionLabel("Self-test results")
     Panel(padding = false) {
         val r = results

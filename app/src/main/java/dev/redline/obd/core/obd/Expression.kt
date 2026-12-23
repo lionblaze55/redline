@@ -1,5 +1,7 @@
 package dev.redline.obd.core.obd
 
+import java.util.concurrent.ConcurrentHashMap
+
 /**
  * Torque-compatible equations for custom PIDs, so equations from community PID lists can be
  * pasted straight in.
@@ -27,7 +29,7 @@ class Expression private constructor(private val root: Node) {
         /** Parse [src] or throw IllegalArgumentException with a message suitable for showing to the user. */
         fun parse(src: String): Expression = Expression(Parser(src).parseAll())
 
-        private val cache = java.util.concurrent.ConcurrentHashMap<String, Expression>()
+        private val cache = ConcurrentHashMap<String, Expression>()
 
         /**
          * Like [parse], but remembers the result. Custom PIDs are evaluated on every poll cycle,

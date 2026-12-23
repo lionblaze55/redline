@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import dev.redline.obd.RedlineApp
 import dev.redline.obd.core.data.SessionData
 import dev.redline.obd.core.data.UnitFormatter
+import dev.redline.obd.core.data.VehicleDb
 import dev.redline.obd.core.data.VehicleProfile
 import dev.redline.obd.core.obd.Quantity
 import dev.redline.obd.core.perf.AltitudeDestepper
@@ -39,10 +40,10 @@ import dev.redline.obd.ui.components.Panel
 import dev.redline.obd.ui.components.SectionLabel
 import dev.redline.obd.ui.theme.LocalGauge
 import dev.redline.obd.ui.theme.Numeric
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The drive viewer's "Terrain and fuel" section: elevation profile, climb and descent, steepest
@@ -129,7 +130,7 @@ private fun Calibration(app: RedlineApp, profile: VehicleProfile, r: DriveAnalys
     if (profile.fuelModelFactor == 1.0) {
         Note("Expected fuel is worked out from ${profile.name}'s weight (${profile.weightKg.toInt()} kg), drag and fuel type, using typical engine efficiency. " +
             "After an ordinary drive of a few kilometres or more, use it as the baseline and later drives are compared with your car's own normal.")
-    } else if (profile.fuelBaseline.startsWith(dev.redline.obd.core.data.VehicleDb.EPA_BASELINE)) {
+    } else if (profile.fuelBaseline.startsWith(VehicleDb.EPA_BASELINE)) {
         Note("Expected fuel starts from ${profile.name}'s ${profile.fuelBaseline.replace(",", " of")}. " +
             "After an ordinary drive of a few kilometres or more, use it as the baseline to match your own car.")
     } else {

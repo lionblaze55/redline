@@ -12,7 +12,7 @@ Reports of adapters and cars that *work* are useful too; use the "Adapter or car
 
 Start with these wiki pages (the source is in [`docs/wiki/`](docs/wiki/)):
 
-- [Architecture](docs/wiki/Architecture.md): how the app is put together and how data flows.
+- [Architecture](docs/wiki/Architecture.md): how the app is put together, how data flows, and a table of which file holds what.
 - [Building and testing](docs/wiki/Building-and-Testing.md): build, tests, screenshots, CI.
 - [Code recipes](docs/wiki/Code-Recipes.md): step-by-step guides for common changes, such as adding a PID, a setting or a transport.
 - [Protocol notes](docs/wiki/Protocol-Notes.md): ELM327 commands, adapter quirks, ISO-TP and UDS.
@@ -25,7 +25,8 @@ Start with these wiki pages (the source is in [`docs/wiki/`](docs/wiki/)):
 - **New settings and saved fields need defaults**, and readers must fall back to them, so updates never break existing installs.
 - **Keep values in metric units** internally. Convert only for display, in `UnitFormatter`.
 - **Don't add third-party PID lists or DBC files** to the repository. Users import their own; this keeps licensing simple.
-- **User-facing text** is plain and specific. Error messages say what to check, not just what failed.
+- **User-facing text** is plain and specific. Error messages say what to check, not just what failed. Gauge labels are words, not abbreviations.
+- **One job per file.** A new screen or helper gets its own file with a comment at the top saying what it is for. Logic that doesn't need the connection (a filter, a plan, a formula) goes in a small class of its own under `core/`, where it can be unit-tested directly.
 
 ### Before opening a pull request
 

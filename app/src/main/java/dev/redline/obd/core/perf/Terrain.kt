@@ -130,6 +130,57 @@ class SpeedPressureFit(private val forget: Double = 0.9995) {
 }
 
 /**
+ * Grade and climb while driving, from whichever altitude source the phone has.
+ *
+ * The barometer is used when there is one (steady to about a metre, corrected for speed by
+ * [SpeedPressureFit]) and GPS altitude otherwise. Fed at most once a second, so readings repeated
+ * between GPS fixes don't count twice. If the source changes mid-trip (the barometer appears or
+ * stops), grade starts over but the climb totals carry on. [restart] zeroes the totals, for a trip
+ * reset.
+ */
+class LiveTerrain {
+    private var source: String? = null
+    private var grade = GradeEstimator()
+    private var climb = ClimbCounter.gps()
+    private var lastMs = 0L
+    private val destep = AltitudeDestepper()
+    private val cabin = SpeedPressureFit()
+
+    /** False until the first altitude has arrived. */
+    val active get() = source != null
+    val gradeValid get() = grade.valid
+    val gradePct get() = grade.gradePct
+    val climbM get() = climb.climbM
+    val descentM get() = climb.descentM
+
+    /**
+     * [baroM] is the raw barometer altitude (null without a barometer), [gpsM] GPS altitude (null
+     * without a fix), [speedMs] the car's speed and [distanceM] the trip distance so far.
+     */
+    fun update(nowMs: Long, baroM: Double?, gpsM: Double?, speedMs: Double, distanceM: Double) {
+        val alt = baroM ?: gpsM ?: return
+        if (nowMs - lastMs < 1000) return
+        lastMs = nowMs
+        val from = if (baroM != null) "baro" else "gps"
+        if (from != source) {
+            val keepClimb = climb.climbM; val keepDescent = climb.descentM
+            grade = GradeEstimator(if (baroM != null) 0.5 else 0.2)
+            climb = (if (baroM != null) ClimbCounter.barometer() else ClimbCounter.gps()).also { it.carryOver(keepClimb, keepDescent, source != null) }
+            source = from
+            destep.reset()
+        }
+        val a = if (baroM != null) {
+            if (gpsM != null) cabin.learn(speedMs, baroM, gpsM)
+            cabin.correct(destep.add(baroM), speedMs)
+        } else alt
+        climb.add(a)
+        grade.add(distanceM, a)
+    }
+
+    fun restart() { source = null }
+}
+
+/**
  * Live road grade (%) from a stream of (cumulative distance, altitude) points. Grade is the
  * altitude change over the last 80–400 m of travel, so it reacts within a few seconds at road
  * speeds but isn't thrown about by single noisy fixes. While the car is stopped the last grade is

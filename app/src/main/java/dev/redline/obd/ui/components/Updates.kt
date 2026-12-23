@@ -1,12 +1,10 @@
 package dev.redline.obd.ui.components
 
-import android.content.Intent
-import android.net.Uri
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -35,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import dev.redline.obd.RedlineApp
 import dev.redline.obd.UpdateChecker
 import dev.redline.obd.core.update.UpdateInfo
+import dev.redline.obd.openUrl
 
 /*
  * Update UI: the popup shown when a newer release is found on launch, and the Updates section in
@@ -107,7 +106,7 @@ fun UpdateSettings(app: RedlineApp) {
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { download(ctx, info) }) { Text("Download") }
-                    TextButton(onClick = { open(ctx, info.latest.pageUrl) }) { Text("Release page") }
+                    TextButton(onClick = { ctx.openUrl(info.latest.pageUrl) }) { Text("Release page") }
                 }
             }
         }
@@ -163,9 +162,5 @@ private fun AnnotatedString.Builder.inline(text: String) {
     }
 }
 
-private fun download(ctx: android.content.Context, info: UpdateInfo) =
-    open(ctx, info.latest.apkUrl ?: info.latest.pageUrl.ifBlank { UpdateChecker.RELEASES_PAGE })
-
-private fun open(ctx: android.content.Context, url: String) {
-    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-}
+private fun download(ctx: Context, info: UpdateInfo) =
+    ctx.openUrl(info.latest.apkUrl ?: info.latest.pageUrl.ifBlank { UpdateChecker.RELEASES_PAGE })

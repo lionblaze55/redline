@@ -7,6 +7,7 @@ package dev.redline.obd.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -102,7 +103,7 @@ fun RedlineTheme(mode: ThemeMode, content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(LocalGauge provides if (dark) DarkGauge else LightGauge) {
         MaterialTheme(colorScheme = if (dark) darkScheme else lightScheme, typography = typography) {
-            androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.background, content = content)
+            Surface(color = MaterialTheme.colorScheme.background, content = content)
         }
     }
 }

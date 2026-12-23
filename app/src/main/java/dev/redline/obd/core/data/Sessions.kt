@@ -2,6 +2,7 @@ package dev.redline.obd.core.data
 
 import java.io.BufferedWriter
 import java.io.File
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -110,7 +111,7 @@ class SessionStore(private val dir: File) {
                 writer.write("\n")
                 val now = System.currentTimeMillis()
                 if (now - lastFlush > 3_000) { writer.flush(); lastFlush = now; writeMeta(now) }
-            } catch (e: java.io.IOException) {
+            } catch (e: IOException) {
                 // Storage full or gone. Stop recording rather than let the error reach the poll loop,
                 // where it would look like a lost connection and trigger reconnects.
                 closed = true

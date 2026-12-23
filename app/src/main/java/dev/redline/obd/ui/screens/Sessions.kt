@@ -9,15 +9,10 @@
  */
 package dev.redline.obd.ui.screens
 
-import dev.redline.obd.core.transport.DemoTransport
-import dev.redline.obd.core.data.VehicleProfile
-import dev.redline.obd.core.data.SessionStore
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.material3.Checkbox
-import androidx.compose.foundation.combinedClickable
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -34,18 +29,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,6 +56,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,25 +67,33 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import dev.redline.obd.RedlineApp
+import dev.redline.obd.appVersion
 import dev.redline.obd.core.data.MetricCatalog
 import dev.redline.obd.core.data.SessionData
+import dev.redline.obd.core.data.SessionStore
 import dev.redline.obd.core.data.SessionSummary
+import dev.redline.obd.core.data.ThemeMode
 import dev.redline.obd.core.data.UnitFormatter
+import dev.redline.obd.core.data.VehicleProfile
 import dev.redline.obd.core.obd.Metric
 import dev.redline.obd.core.obd.Quantity
+import dev.redline.obd.core.transport.DemoTransport
 import dev.redline.obd.ui.components.ChartSeries
 import dev.redline.obd.ui.components.EmptyState
 import dev.redline.obd.ui.components.LineChart
 import dev.redline.obd.ui.components.Panel
+import dev.redline.obd.ui.components.RouteMap
 import dev.redline.obd.ui.components.SectionLabel
 import dev.redline.obd.ui.components.StatusDot
 import dev.redline.obd.ui.theme.LocalGauge
 import dev.redline.obd.ui.theme.Numeric
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.Locale
 
 /**
  * Which car a drive belongs to, as (group key, name to show). In order: the car it was recorded
@@ -372,8 +380,8 @@ fun SessionViewer(app: RedlineApp, id: String, onBack: () -> Unit, onReplay: () 
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.FilledTonalButton(onClick = { app.obd.startReplay(d, 1f); onReplay() }) { Text("Replay on dashboard") }
-                androidx.compose.material3.OutlinedButton(onClick = { app.obd.startReplay(d, 4f); onReplay() }) { Text("4× speed") }
+                FilledTonalButton(onClick = { app.obd.startReplay(d, 1f); onReplay() }) { Text("Replay on dashboard") }
+                OutlinedButton(onClick = { app.obd.startReplay(d, 4f); onReplay() }) { Text("4× speed") }
             }
             val lat = d.series["gps.lat"]; val lon = d.series["gps.lon"]
             if (lat != null && lon != null && lat.second.size > 1) {
@@ -387,10 +395,10 @@ fun SessionViewer(app: RedlineApp, id: String, onBack: () -> Unit, onReplay: () 
                     lat.first.map { t -> ((valueAt(st, sv, t) ?: lo) - lo) / span }
                 }
                 Panel(padding = false) {
-                    dev.redline.obd.ui.components.RouteMap(
-                        pts, intens, dark = settings.theme != dev.redline.obd.core.data.ThemeMode.LIGHT,
+                    RouteMap(
+                        pts, intens, dark = settings.theme != ThemeMode.LIGHT,
                         colors = Triple(g.accent, g.warn, g.alarm),
-                        modifier = Modifier.fillMaxWidth().height(260.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)),
+                        modifier = Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(20.dp)),
                     )
                 }
                 colorKey?.let { k -> Text("Coloured by ${metrics.firstOrNull { it.key == k }?.name ?: k}, low to high", Modifier.padding(4.dp, 6.dp),
@@ -444,10 +452,10 @@ private fun exportCsv(app: RedlineApp, d: SessionData, fmt: UnitFormatter): File
     val info = listOf(
         "Car" to driveCar(s, app.store.profiles.value).second,
         "VIN" to s.vehicle,
-        "Started" to java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", java.util.Locale.US).format(java.util.Date(s.start)),
+        "Started" to SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date(s.start)),
         "Adapter" to s.adapter,
         "Protocol" to s.protocol,
-        "App" to "Redline " + (runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: ""),
+        "App" to "Redline ${app.appVersion()}",
     )
     app.obd.sessions.exportWide(d, out, cols, info = info)
     return out

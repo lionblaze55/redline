@@ -21,12 +21,11 @@ import dev.redline.obd.core.obd.Pids
 import dev.redline.obd.core.obd.Readiness
 import dev.redline.obd.core.obd.TestResult
 import dev.redline.obd.core.obd.VehicleInfo
-import dev.redline.obd.core.perf.AltitudeDestepper
-import dev.redline.obd.core.perf.ClimbCounter
 import dev.redline.obd.core.perf.DriveAnalysis
-import dev.redline.obd.core.perf.GradeEstimator
+import dev.redline.obd.core.perf.LiveTerrain
 import dev.redline.obd.core.perf.SpeedDensity
-import dev.redline.obd.core.perf.SpeedPressureFit
+import dev.redline.obd.core.perf.SpeedometerError
+import dev.redline.obd.core.perf.SpikeFilter
 import dev.redline.obd.core.transport.ConnectTarget
 import dev.redline.obd.core.transport.Transport
 import kotlinx.coroutines.CancellationException
@@ -102,7 +101,7 @@ data class SniffedId(val id: Long, val data: IntArray, val count: Int, val hz: F
  *
  * How data flows:
  *  1. Screens call [subscribe] with the metric keys they display ("01.0C" for RPM, "calc.boost", ...).
- *  2. [pollLoop] merges every subscription into a [Plan]: which standard PIDs to request, which
+ *  2. [pollLoop] merges every subscription into a [PollPlan]: which standard PIDs to request, which
  *     are slow-changing (polled every 8th cycle), and which custom PIDs to query.
  *  3. Requests are batched (up to six PIDs per request on CAN when the adapter allows it),
  *     decoded through [Pids], and handed to [publish].
@@ -205,23 +204,14 @@ class ObdManager(
      */
     @Volatile internal var staleMs = 8_000L
     @Volatile private var stalled = false
-    // When the car's speed was last read, and the smoothed speedometer error (NaN = none yet).
+    // When the car's speed was last read, for the speedometer error.
     @Volatile private var obdSpeedMs = 0L
-    private var speedErr = Double.NaN
-    private var prevGpsSpeed = Double.NaN
-    private var prevObdSpeed = Double.NaN
-    // Last few boost estimates, for a median that drops one-sample airflow spikes.
-    private val boostEstRecent = ArrayDeque<Double>()
-    private var boostEstInputs = 0.0 to 0.0
+    private val speedometer = SpeedometerError()
+    // Estimated boost with one-sample airflow spikes taken out.
+    private val boostEst = SpikeFilter()
 
-    // terrain: grade and climb from phone altitude (barometer preferred, GPS otherwise)
-    private var terrainSource: String? = null
-    private var grade = GradeEstimator()
-    private var climb = ClimbCounter.gps()
-    private var lastTerrainMs = 0L
-    private val destep = AltitudeDestepper()
-    // How much the barometer reading rises with speed in this car, learned against GPS altitude.
-    private val cabin = SpeedPressureFit()
+    // Grade and climb from phone altitude (barometer preferred, GPS otherwise).
+    private val terrain = LiveTerrain()
     // Barometer altitude before it's anchored to GPS (NaN without a barometer). Climb and grade use
     // this one, because the anchoring moves the level and would look like a hill.
     @Volatile private var baroRaw = Double.NaN
@@ -256,7 +246,7 @@ class ObdManager(
         // A drive being recorded keeps its own totals, so move its starting point back by what's cleared.
         recorderTripBase -= tripDistance; recorderFuelBase -= tripFuel
         tripDistance = 0.0; tripFuel = 0.0; tripTime = 0.0
-        terrainSource = null
+        terrain.restart()
         // Averages are derived from the totals, so clear them too rather than leave stale values on screen.
         _values.update { it - setOf(Calculated.TRIP_ECONOMY.key, Calculated.TRIP_AVG_SPEED.key) }
         publish(mapOf(Calculated.TRIP_DISTANCE.key to 0.0, Calculated.TRIP_FUEL.key to 0.0, Calculated.TRIP_TIME.key to 0.0,
@@ -271,29 +261,12 @@ class ObdManager(
         update[Calculated.GPS_SPEED.key]?.let { speedError(it) }
     }
 
-    /**
-     * Speedometer error: the car's speed against GPS speed, as a percentage of GPS speed.
-     *
-     * GPS speed arrives once a second and about a second late, so comparing single readings while
-     * accelerating or braking gives errors of 20% or more that aren't real. Only readings taken at a
-     * steady speed above 30 km/h count, and they are averaged. Between those the last figure stays on
-     * screen (the error is a property of the car, not of the moment). It is removed when the car's
-     * speed reading is more than two seconds old, because then there is nothing to compare.
-     */
-    @Synchronized private fun speedError(gps: Double) {
-        val now = System.currentTimeMillis()
-        val obd = _values.value["01.0D"]?.takeIf { now - obdSpeedMs < 2_000 }
-        val steady = obd != null && kotlin.math.abs(gps - prevGpsSpeed) < 1.5 && kotlin.math.abs(obd - prevObdSpeed) < 1.5
-        prevGpsSpeed = gps; prevObdSpeed = obd ?: Double.NaN
-        if (obd == null) {
-            speedErr = Double.NaN
-            _values.update { if (Calculated.SPEED_ERROR.key in it) it - Calculated.SPEED_ERROR.key else it }
-            return
-        }
-        if (!steady || gps < 30) return
-        val e = (obd - gps) / gps * 100
-        speedErr = if (speedErr.isNaN()) e else speedErr + 0.15 * (e - speedErr)
-        publish(mapOf(Calculated.SPEED_ERROR.key to speedErr))
+    /** Compare the car's speed with a new GPS speed; see [SpeedometerError]. */
+    private fun speedError(gps: Double) {
+        val obd = _values.value["01.0D"]?.takeIf { System.currentTimeMillis() - obdSpeedMs < 2_000 }
+        val e = speedometer.update(gps, obd)
+        if (e != null) publish(mapOf(Calculated.SPEED_ERROR.key to e))
+        else if (obd == null) _values.update { if (Calculated.SPEED_ERROR.key in it) it - Calculated.SPEED_ERROR.key else it }
     }
 
     /**
@@ -568,7 +541,7 @@ class ObdManager(
                 if (got.isNotEmpty()) publish(got)
                 answered(got.isNotEmpty())
             } else {
-                val plan = plan(keys, sess.supported)
+                val plan = PollPlan.of(keys, sess.supported, customPids(), alertRules(), recording = recorder != null)
                 livePids = (plan.fast + plan.slow).toSet()
                 // While quiet, one sensor is asked for as a probe. Engine speed if nothing else is wanted,
                 // so a parked car with no gauges on screen is still noticed when it starts.
@@ -577,7 +550,7 @@ class ObdManager(
                 // Nothing to ask for (no gauges on screen): silence is expected, not a stall.
                 if (pids.isEmpty()) lastCarMs = now0
                 if (pids.isNotEmpty()) {
-                    val batches = if (sess.multiPid) batch(pids, sess.maxBatch) else pids.map { listOf(it) }
+                    val batches = if (sess.multiPid) PollPlan.batches(pids, sess.maxBatch) else pids.map { listOf(it) }
                     for (b in batches) {
                         if (consoleMode || userDisconnect || sniffing) break
                         val res = sess.queryPids(b)
@@ -696,65 +669,6 @@ class ObdManager(
     }
 
     /**
-     * What one poll cycle should request. [slow] PIDs (fuel level, ambient temp...) change slowly and are
-     * polled less often.
-     */
-    private data class Plan(val fast: List<Int>, val slow: List<Int>, val customs: List<CustomPid>)
-
-    /**
-     * Work out which PIDs to request for the subscribed [keys].
-     *
-     * Standard keys ("01.xx") map straight to a PID. Calculated keys pull in their inputs, choosing
-     * the best source the car supports: e.g. AFR prefers wide-band lambda (PID 44) over the narrow-band
-     * sensor (PID 24), and fuel economy uses the fuel-rate PID (5E) when present and falls back to
-     * airflow (MAF 10, or MAP/RPM/IAT for speed-density). PIDs the car didn't report as supported are
-     * dropped so we never waste time on NO DATA replies.
-     */
-    private fun plan(keys: Set<String>, supported: Set<Int>): Plan {
-        val wanted = LinkedHashSet<Int>()
-        val customs = customPids()
-        val needAir = { if (0x10 in supported) wanted += 0x10 else wanted.addAll(listOf(0x0B, 0x0C, 0x0F)) }
-        // Sensors with an alert set are read even when they're off screen; otherwise the alert couldn't fire.
-        // CAN signals from a DBC are left out, since listening for them replaces normal polling.
-        val alertKeys = alertRules().filter { it.enabled && !it.key.startsWith("can.") }.map { it.key }
-        val all = keys + alertKeys
-        for (k in all) {
-            when {
-                k.startsWith("01.") -> k.substring(3).toIntOrNull(16)?.let { wanted += it }
-                k == Calculated.BOOST.key -> { wanted += 0x0B; wanted += 0x33 }
-                k == Calculated.BOOST_EST.key -> wanted.addAll(listOf(0x10, 0x0C, 0x0F, 0x33))
-                k == Calculated.AFR.key -> wanted += if (0x44 in supported) 0x44 else 0x24
-                k == Calculated.POWER.key || k == Calculated.MAF_EST.key -> needAir()
-                k == Calculated.TORQUE_EST.key -> { wanted += 0x62; wanted += 0x63 }
-                k == Calculated.RANGE.key -> { wanted += 0x2F; wanted += 0x0D; if (0x5E in supported) wanted += 0x5E else needAir() }
-                k == Calculated.SPEED_ERROR.key || k == Calculated.GRADE.key -> wanted += 0x0D
-                k in Calculated.NEEDS_FUEL || k.startsWith("trip.") -> {
-                    if (0x5E in supported) wanted += 0x5E else needAir()
-                    wanted += 0x0D
-                }
-            }
-        }
-        // While recording, always keep a core set flowing so every log is useful, plus whatever fuel use is
-        // worked out from, so the drive's fuel figure covers the whole drive and not just the time a fuel
-        // gauge was on screen.
-        if (recorder != null) {
-            wanted += listOf(0x0C, 0x0D, 0x05, 0x04, 0x11)
-            if (0x5E in supported) wanted += 0x5E else needAir()
-        }
-        val usable = wanted.filter { it in supported }
-        val slow = usable.filter { Pids.byPid[it]?.slow == true }
-        val fast = usable - slow.toSet()
-        return Plan(fast, slow, customs.filter { it.key in all })
-    }
-
-    /** Known-length PIDs are batched; unknown-length ones go alone so the reply can be split. */
-    private fun batch(pids: List<Int>, max: Int): List<List<Int>> {
-        val known = pids.filter { Pids.dataLength(it) != null }
-        val unknown = pids - known.toSet()
-        return known.chunked(max.coerceIn(1, 6)) + unknown.map { listOf(it) }
-    }
-
-    /**
      * Store new values: update [values], append to each key's rolling [History], record them in the
      * current session and check alert rules. All live values go through here.
      */
@@ -826,20 +740,12 @@ class ObdManager(
         if (v["01.0B"] == null && (p.turbo || subscriptions.values.any { Calculated.BOOST_EST.key in it })) {
             val air = v["01.10"]; val rpm = v["01.0C"]
             if (air != null && rpm != null && rpm > 400 && p.displacementL > 0) {
-                // When the throttle snaps open the airflow sensor sees the manifold filling up, a burst
-                // that never reaches the cylinders, and airflow and RPM are read a moment apart. Either
-                // gives one wild reading (+11 psi on a non-turbo Civic), so take the middle of the last
-                // three. derive() can run twice on the same readings; only new ones are counted.
-                if (boostEstInputs != air to rpm) {
-                    boostEstInputs = air to rpm
-                    boostEstRecent.addLast(SpeedDensity.mapKpa(air, rpm, v["01.0F"] ?: 25.0, p) - (v["01.33"] ?: 101.3))
-                    if (boostEstRecent.size > 3) boostEstRecent.removeFirst()
-                }
-                val mid = boostEstRecent.sorted()[boostEstRecent.size / 2]
+                // The filter drops the one-sample burst a snapped-open throttle gives; see SpikeFilter.
+                val mid = boostEst.add(air to rpm) { SpeedDensity.mapKpa(air, rpm, v["01.0F"] ?: 25.0, p) - (v["01.33"] ?: 101.3) }
                 // Without a turbo the manifold can't go above outside air pressure.
                 out[Calculated.BOOST_EST.key] = if (p.turbo) mid else mid.coerceAtMost(0.0)
-            } else boostEstRecent.clear()
-        } else boostEstRecent.clear()
+            } else boostEst.clear()
+        } else boostEst.clear()
         val lambda = v["01.44"] ?: v["01.24"]
         lambda?.let { out[Calculated.AFR.key] = it * fuel.stoich }
 
@@ -871,7 +777,14 @@ class ObdManager(
         out[Calculated.TRIP_DISTANCE.key] = tripDistance
         out[Calculated.TRIP_FUEL.key] = tripFuel
         out[Calculated.TRIP_TIME.key] = tripTime
-        terrain(v, now, out)
+        // Grade and climb from the phone's altitude; see LiveTerrain.
+        terrain.update(now, baroRaw.takeIf { !it.isNaN() }, v[Calculated.GPS_ALT.key],
+            (v["01.0D"] ?: v[Calculated.GPS_SPEED.key])?.div(3.6) ?: Double.NaN, tripDistance * 1000)
+        if (terrain.active) {
+            if (terrain.gradeValid) out[Calculated.GRADE.key] = terrain.gradePct
+            out[Calculated.TRIP_CLIMB.key] = terrain.climbM
+            out[Calculated.TRIP_DESCENT.key] = terrain.descentM
+        }
         val tripL100 = if (tripDistance > 0.1) tripFuel / tripDistance * 100 else null
         tripL100?.let { out[Calculated.TRIP_ECONOMY.key] = it }
         if (tripTime > 5) out[Calculated.TRIP_AVG_SPEED.key] = tripDistance / tripTime * 3600
@@ -893,41 +806,6 @@ class ObdManager(
         val gone = if (live == null) emptySet() else ENGINE_DERIVED - out.keys
         _values.update { old -> HashMap(old).apply { keys.removeAll(gone); putAll(out) } }
         checkAlerts(out, now)
-    }
-
-    /**
-     * Road grade and trip climb/descent. Altitude comes from the phone's barometer when it has one
-     * (steady to about a metre) and GPS otherwise; distance comes from the trip computer. Fed at most
-     * once a second so repeated readings between GPS fixes don't count as extra samples. If the
-     * altitude source changes (barometer appears or disappears), grade starts over but the climb
-     * totals carry on.
-     */
-    private fun terrain(v: Map<String, Double>, now: Long, out: MutableMap<String, Double>) {
-        val baro = baroRaw.takeIf { !it.isNaN() }
-        val alt = baro ?: v[Calculated.GPS_ALT.key]
-        if (alt != null && now - lastTerrainMs >= 1000) {
-            lastTerrainMs = now
-            val source = if (baro != null) "baro" else "gps"
-            if (source != terrainSource) {
-                val keepClimb = climb.climbM; val keepDescent = climb.descentM
-                grade = GradeEstimator(if (baro != null) 0.5 else 0.2)
-                climb = (if (baro != null) ClimbCounter.barometer() else ClimbCounter.gps()).also { it.carryOver(keepClimb, keepDescent, terrainSource != null) }
-                terrainSource = source
-                destep.reset()
-            }
-            val a = if (baro != null) {
-                val ms = (v["01.0D"] ?: v[Calculated.GPS_SPEED.key])?.div(3.6) ?: Double.NaN
-                v[Calculated.GPS_ALT.key]?.let { cabin.learn(ms, alt, it) }
-                cabin.correct(destep.add(alt), ms)
-            } else alt
-            climb.add(a)
-            grade.add(tripDistance * 1000, a)
-        }
-        if (terrainSource != null) {
-            if (grade.valid) out[Calculated.GRADE.key] = grade.gradePct
-            out[Calculated.TRIP_CLIMB.key] = climb.climbM
-            out[Calculated.TRIP_DESCENT.key] = climb.descentM
-        }
     }
 
     private companion object {

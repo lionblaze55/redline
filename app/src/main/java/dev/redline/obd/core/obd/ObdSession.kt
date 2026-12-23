@@ -1,5 +1,7 @@
 package dev.redline.obd.core.obd
 
+import dev.redline.obd.core.can.CanFrame
+import dev.redline.obd.core.can.CanMonitor
 import dev.redline.obd.core.elm.ElmConnection
 import dev.redline.obd.core.elm.ElmTimeoutException
 import kotlinx.coroutines.delay
@@ -602,11 +604,11 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
      * bus. Calls [onFrame] for every frame until [until] returns true, restarting the capture after a
      * BUFFER FULL. Normal OBD formatting, filters and header are restored afterwards.
      */
-    suspend fun monitorCan(filterIds: Collection<Long>?, until: () -> Boolean, onFrame: (dev.redline.obd.core.can.CanFrame) -> Unit) {
+    suspend fun monitorCan(filterIds: Collection<Long>?, until: () -> Boolean, onFrame: (CanFrame) -> Unit) {
         if (!protocol.isCan) throw ObdException("Bus monitoring needs a CAN car.")
         val ext = protocol.canIdBits == 29
         tryCmd("ATCAF0"); tryCmd("ATH1")
-        val f = filterIds?.let { dev.redline.obd.core.can.CanMonitor.filterFor(it, ext) }
+        val f = filterIds?.let { CanMonitor.filterFor(it, ext) }
         if (f != null) {
             val w = if (ext) 8 else 3
             tryCmd("ATCF%0${w}X".format(f.first)); tryCmd("ATCM%0${w}X".format(f.second))
@@ -616,7 +618,7 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
                 var overflow = false
                 elm.capture("ATMA", 5_000, until) { line ->
                     if (line.contains("BUFFER FULL")) overflow = true
-                    dev.redline.obd.core.can.CanMonitor.parse(line)?.let(onFrame)
+                    CanMonitor.parse(line)?.let(onFrame)
                 }
                 if (overflow) log("Adapter buffer overflowed while monitoring; restarting (a filter or an STN adapter helps)")
             }

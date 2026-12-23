@@ -8,15 +8,15 @@ import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.os.Build
+import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.UUID
 
 /**
  * Bluetooth Low Energy serial bridge. BLE OBD dongles expose a vendor "UART" service with one
@@ -103,11 +103,7 @@ class BleTransport(
     override suspend fun connect() {
         val device: BluetoothDevice = adapter.getRemoteDevice(address)
         log("BLE: connecting to $name")
-        val g = if (Build.VERSION.SDK_INT >= 23) {
-            device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
-        } else {
-            device.connectGatt(context, false, callback)
-        }
+        val g = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
         gatt = g
         val ok = withTimeoutOrNull(12_000) { connected.await() } ?: false
         if (!ok) { close(); throw TransportException("$name didn't accept the BLE connection.") }
@@ -188,7 +184,7 @@ class BleTransport(
             writeDone = done
             val started = if (Build.VERSION.SDK_INT >= 33) {
                 // The API 33 overload returns a BluetoothStatusCodes value, not a GATT status.
-                g.writeCharacteristic(c, chunk, writeType) == android.bluetooth.BluetoothStatusCodes.SUCCESS
+                g.writeCharacteristic(c, chunk, writeType) == BluetoothStatusCodes.SUCCESS
             } else {
                 @Suppress("DEPRECATION")
                 c.writeType = writeType

@@ -18,10 +18,19 @@ Step-by-step guides for the most common changes. Paths are relative to `app/src/
 ## Add a calculated value
 
 1. Add a `Metric` to `Calculated` in `Pids.kt` with a new key (`calc.something`) and add it to `Calculated.ALL`.
-2. In `ObdManager.plan()`, add the PIDs it needs when the key is subscribed.
+2. In `PollPlan.of()` (`core/PollPlan.kt`), add the PIDs it needs when the key is subscribed.
 3. In `ObdManager.derive()`, compute it from the current values and put it in `out`.
 4. In `MetricCatalog.available()` (`core/data/Models.kt`), say which supported PIDs it needs, so it's hidden on cars that can't provide it.
-5. Document the formula in the wiki's [Calculated values](Calculated-Values.md) page and regenerate the sensor reference.
+5. Give it a gauge label (the `short` name: plain words, not an abbreviation) and an entry in `core/obd/Glossary.kt`.
+6. Document the formula in the wiki's [Calculated values](Calculated-Values.md) page and regenerate the sensor reference.
+
+## Change a gauge label or its explanation
+
+The label on a tile is the `short` name in `core/obd/Pids.kt`. Use words a driver would recognise ("Intake air temp", not "IAT") and keep it under about 22 characters so it fits on two lines. The text shown when a gauge is tapped is in `core/obd/Glossary.kt`: a sentence or two on what the value measures and, where it holds for most cars, what a normal reading looks like.
+
+## Change what the Auto dashboard shows
+
+Edit the three lists at the top of `core/data/AutoDash.kt`. Each is in priority order, and a page takes the first few its car supports. `DashboardsTest` checks the result for a typical car.
 
 ## Add a setting
 
@@ -33,7 +42,7 @@ Step-by-step guides for the most common changes. Paths are relative to `app/src/
 
 ## Add a vehicle profile field
 
-As for a setting, but in `VehicleProfile` (`Models.kt`), `Store.setProfiles()`/`loadProfiles()` (use `optDouble` with the default), and `ProfileDialog` in `ui/screens/Tools.kt`.
+As for a setting, but in `VehicleProfile` (`Models.kt`), `Store.setProfiles()`/`loadProfiles()` (use `optDouble` with the default), and `ProfileDialog` in `ui/screens/Vehicles.kt`.
 
 ## Teach the simulator a new request
 
@@ -56,7 +65,7 @@ As for a setting, but in `VehicleProfile` (`Models.kt`), `Store.setProfiles()`/`
 ## Add a screen under More
 
 1. Add an entry to the `Sub` enum in `ui/screens/More.kt` and a `NavRow` in the menu.
-2. Write the content as a `@Composable fun XxxContent(app: RedlineApp)` (in `More.kt` for small settings-style screens, `Tools.kt` for tools).
+2. Write the content as a `@Composable fun XxxContent(app: RedlineApp)` (in `More.kt` for a small settings-style screen, otherwise in a file of its own next to it, like `ui/screens/AlertsScreen.kt`).
 3. If it shows live values, `subscribe` in a `DisposableEffect` and `unsubscribe` in `onDispose`. Forgetting to unsubscribe keeps those PIDs polled forever and slows everything down.
 4. Reuse `Panel`, `SectionLabel`, `ToggleRow`, `NavRow` and `EmptyState` from `ui/components/Common.kt` so it matches the rest of the app.
 

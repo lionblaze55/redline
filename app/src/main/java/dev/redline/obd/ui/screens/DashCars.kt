@@ -46,13 +46,16 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import dev.redline.obd.DashFile
 import dev.redline.obd.RedlineApp
+import dev.redline.obd.Store
 import dev.redline.obd.core.ConnState
 import dev.redline.obd.core.data.DashPage
 import dev.redline.obd.core.data.UnitFormatter
 import dev.redline.obd.core.data.VehicleProfile
 import dev.redline.obd.core.transport.ConnectTarget
 import dev.redline.obd.ui.theme.LocalGauge
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 
 /**
  * The bar above the dashboard pages: which car this is, and what can be done with its dashboard.
@@ -154,7 +157,7 @@ fun CarBar(app: RedlineApp, editing: Boolean, onEdit: () -> Unit) {
         app.store.update { it.copy(activeProfile = p.id) }
     }, onManual = {
         adding = false
-        val p = VehicleProfile(dev.redline.obd.Store.newId(), "New car", vin = vin ?: "")
+        val p = VehicleProfile(Store.newId(), "New car", vin = vin ?: "")
         app.store.setProfiles(profiles + p)
         app.store.update { it.copy(activeProfile = p.id) }
         toast(ctx, "Added. Fill in its details under More › Vehicles")
@@ -220,8 +223,8 @@ private fun readDashboard(ctx: Context, uri: Uri): Pair<String, List<DashPage>>?
     }
 }.getOrNull()
 
-private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
-    val out = java.io.ByteArrayOutputStream()
+private fun InputStream.readNBytesCompat(max: Int): ByteArray {
+    val out = ByteArrayOutputStream()
     val buf = ByteArray(8192)
     while (out.size() < max) { val n = read(buf, 0, minOf(buf.size, max - out.size())); if (n <= 0) break; out.write(buf, 0, n) }
     return out.toByteArray()

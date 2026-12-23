@@ -1,0 +1,97 @@
+/*
+ * Tests for the small pure classes ObdManager delegates to. They need no simulator and no
+ * connection, so each rule is pinned down directly: what gets polled, when a speedometer error
+ * counts, what the spike filter lets through, and how live terrain behaves.
+ */
+package dev.redline.obd
+
+import dev.redline.obd.core.PollPlan
+import dev.redline.obd.core.data.AlertRule
+import dev.redline.obd.core.perf.LiveTerrain
+import dev.redline.obd.core.perf.SpeedometerError
+import dev.redline.obd.core.perf.SpikeFilter
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LogicTest {
+    private val car = setOf(0x04, 0x05, 0x0C, 0x0D, 0x0F, 0x10, 0x11, 0x2F, 0x44)
+
+    private fun plan(keys: Set<String>, supported: Set<Int> = car, alerts: List<AlertRule> = emptyList(), recording: Boolean = false) =
+        PollPlan.of(keys, supported, emptyList(), alerts, recording)
+
+    @Test fun `only what is on screen is polled, and only if the car has it`() {
+        val p = plan(setOf("01.0C", "01.05", "01.5C"))
+        assertEquals(listOf(0x0C), p.fast)
+        assertEquals("coolant changes slowly; oil temperature isn't supported", listOf(0x05), p.slow)
+    }
+
+    @Test fun `calculated values pull in their inputs from the best source the car has`() {
+        assertEquals(setOf(0x10, 0x0D), plan(setOf("calc.economy")).fast.toSet())
+        assertEquals("the fuel-rate PID wins over airflow", setOf(0x5E, 0x0D), plan(setOf("calc.economy"), car + 0x5E).fast.toSet())
+        // No airflow sensor: speed-density needs manifold pressure, RPM and intake temperature.
+        val noMaf = plan(setOf("calc.power"), setOf(0x0B, 0x0C, 0x0F))
+        assertEquals(setOf(0x0B, 0x0C, 0x0F), (noMaf.fast + noMaf.slow).toSet())
+    }
+
+    @Test fun `alerts and recording keep sensors read while off screen`() {
+        val alert = listOf(AlertRule("a", "01.05", above = true, threshold = 110.0), AlertRule("off", "01.0F", true, 60.0, enabled = false))
+        assertEquals(listOf(0x05), plan(emptySet(), alerts = alert).slow)
+        val rec = plan(emptySet(), recording = true)
+        assertTrue((rec.fast + rec.slow).containsAll(listOf(0x0C, 0x0D, 0x05, 0x04, 0x11, 0x10)))
+        assertTrue(plan(emptySet()).let { it.fast.isEmpty() && it.slow.isEmpty() })
+    }
+
+    @Test fun `requests hold at most six sensors, and unknown lengths go alone`() {
+        val b = PollPlan.batches(listOf(0x04, 0x05, 0x0C, 0x0D, 0x0F, 0x10, 0x11, 0xEE), 9)
+        assertEquals(listOf(6, 1, 1), b.map { it.size })
+        assertEquals(listOf(0xEE), b.last())
+    }
+
+    @Test fun `speedometer error counts only steady readings above town speed`() {
+        val s = SpeedometerError()
+        assertNull("first reading: nothing to call steady yet", s.update(80.0, 82.0))
+        assertEquals(2.5, s.update(80.0, 82.0)!!, 0.01)
+        assertNull("braking", s.update(60.0, 82.0))
+        assertNull("steady but slow", s.also { it.update(20.0, 21.0) }.update(20.0, 21.0))
+        assertNull("no reading from the car", s.update(80.0, null))
+        // After a gap the average starts again rather than mixing in the old figure.
+        s.update(100.0, 110.0)
+        assertEquals(10.0, s.update(100.0, 110.0)!!, 0.01)
+    }
+
+    @Test fun `the spike filter drops one wild reading and ignores repeats`() {
+        val f = SpikeFilter()
+        assertEquals(-60.0, f.add(1) { -60.0 }, 0.0)
+        assertEquals("with two readings, the later one", -58.0, f.add(2) { -58.0 }, 0.0)
+        assertEquals("one spike doesn't show", -58.0, f.add(3) { 77.0 }, 0.0)
+        var ran = false
+        assertEquals(-58.0, f.add(3) { ran = true; 99.0 }, 0.0)
+        assertFalse("the same readings again aren't a new sample", ran)
+        // A real change gets through once it has lasted two readings.
+        assertEquals(77.0, f.add(4) { 80.0 }, 0.0)
+        f.clear()
+        assertEquals(5.0, f.add(4) { 5.0 }, 0.0)
+    }
+
+    @Test fun `live terrain counts a climb, and carries it over when the altitude source changes`() {
+        val t = LiveTerrain()
+        assertFalse(t.active)
+        // 5% climb at 20 m/s for a minute on GPS altitude: 60 m up.
+        for (i in 0..60) t.update(i * 1000L, null, 100 + i.toDouble(), 20.0, i * 20.0)
+        assertTrue(t.active && t.gradeValid)
+        assertEquals(5.0, t.gradePct, 1.0)
+        assertTrue("climb ${t.climbM}", t.climbM in 50.0..62.0)
+        val soFar = t.climbM
+        // The barometer starts reporting (a different level, as it isn't anchored): no jump, totals kept.
+        for (i in 61..90) t.update(i * 1000L, 500.0, 160.0, 20.0, i * 20.0)
+        assertEquals(soFar, t.climbM, 1.0)
+        // Readings arriving faster than once a second are ignored.
+        t.update(90_100L, 900.0, 160.0, 20.0, 1810.0)
+        assertEquals(soFar, t.climbM, 1.0)
+        t.restart()
+        assertFalse(t.active)
+    }
+}

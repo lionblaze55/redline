@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
 import androidx.core.content.ContextCompat
 import dev.redline.obd.core.ObdManager
 import dev.redline.obd.core.data.SessionStore
@@ -17,10 +18,10 @@ import dev.redline.obd.core.transport.DemoTransport
 import dev.redline.obd.core.transport.Transport
 import dev.redline.obd.core.transport.TransportException
 import dev.redline.obd.core.transport.WifiTransport
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import java.io.File
 
 /**
  * Application object and the app's composition root: it builds the long-lived pieces once and
@@ -49,7 +50,7 @@ class RedlineApp : Application() {
         super.onCreate()
         instance = this
         store = Store(this)
-        updates = UpdateChecker(scope, runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "0")
+        updates = UpdateChecker(scope, appVersion().ifEmpty { "0" })
         createChannel()
         obd = ObdManager(
             scope = scope,
@@ -109,7 +110,7 @@ class RedlineApp : Application() {
     /** Link up: start the phone sensors and the foreground service. Link down: stop both. */
     private fun onLink(up: Boolean, label: String) {
         // Sensor callbacks are registered on the main looper.
-        android.os.Handler(mainLooper).post { if (up) sensors.acquire("link") else sensors.release("link") }
+        Handler(mainLooper).post { if (up) sensors.acquire("link") else sensors.release("link") }
         if (!up) store.clearSimulated()
         val i = Intent(this, ObdService::class.java)
         if (up) {

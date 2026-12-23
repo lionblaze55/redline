@@ -215,3 +215,61 @@ object SpeedDensity {
         return imap / 60.0 * p.volumetricEfficiency * p.displacementL * 28.97 / 8.314
     }
 }
+
+/**
+ * Speedometer error: the car's speed against GPS speed, as a percentage of GPS speed (positive
+ * means the car reads fast).
+ *
+ * GPS speed arrives once a second and about a second late, so comparing single readings while
+ * accelerating or braking gives errors of 20% or more that aren't real. Only readings taken at a
+ * steady speed above [minKmh] count, and they are averaged. Between those the last figure stands:
+ * the error is a property of the car, not of the moment.
+ */
+class SpeedometerError(private val minKmh: Double = 30.0) {
+    private var error = Double.NaN
+    private var prevGps = Double.NaN
+    private var prevObd = Double.NaN
+
+    /**
+     * Feed one GPS speed and the car's speed at that moment, both km/h. [obdKmh] is null when the
+     * car's reading is missing or stale; the average then starts over, since there's nothing to
+     * compare. Returns the new average when this reading counted towards it, otherwise null.
+     */
+    @Synchronized fun update(gpsKmh: Double, obdKmh: Double?): Double? {
+        val steady = obdKmh != null && kotlin.math.abs(gpsKmh - prevGps) < 1.5 && kotlin.math.abs(obdKmh - prevObd) < 1.5
+        prevGps = gpsKmh; prevObd = obdKmh ?: Double.NaN
+        if (obdKmh == null) { error = Double.NaN; return null }
+        if (!steady || gpsKmh < minKmh) return null
+        val e = (obdKmh - gpsKmh) / gpsKmh * 100
+        error = if (error.isNaN()) e else error + 0.15 * (e - error)
+        return error
+    }
+}
+
+/**
+ * The middle of the last three readings, which removes a spike that lasts a single reading.
+ *
+ * Used for estimated boost. When the throttle snaps open the airflow sensor sees the manifold
+ * filling up, a burst of air that never reaches the cylinders, and airflow and RPM are read a
+ * moment apart. Either gives one wild figure: +11 psi was logged on an engine with no turbo.
+ */
+class SpikeFilter {
+    private val recent = ArrayDeque<Double>()
+    private var lastInputs: Any? = null
+
+    /**
+     * Add a reading and return the filtered value. [inputs] identifies the raw readings [value] is
+     * worked out from: the caller may run several times between new readings, and repeats mustn't
+     * fill the window with copies of one sample.
+     */
+    fun add(inputs: Any, value: () -> Double): Double {
+        if (inputs != lastInputs) {
+            lastInputs = inputs
+            recent.addLast(value())
+            if (recent.size > 3) recent.removeFirst()
+        }
+        return recent.sorted()[recent.size / 2]
+    }
+
+    fun clear() { recent.clear(); lastInputs = null }
+}

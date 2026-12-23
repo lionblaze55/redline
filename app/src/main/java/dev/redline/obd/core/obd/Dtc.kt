@@ -20,11 +20,6 @@ data class Dtc(val code: String, val kind: DtcKind, val ecu: String) {
     val system: String get() = when (code.firstOrNull()) {
         'P' -> "Powertrain"; 'C' -> "Chassis"; 'B' -> "Body"; 'U' -> "Network"; else -> ""
     }
-    /**
-     * P1xxx, P3xxx (and B/C/U 1xxx/3xxx) codes are defined by the car maker, so generic descriptions can't be
-     * precise.
-     */
-    val manufacturerSpecific: Boolean get() = code.length == 5 && (code[1] == '1' || code[1] == '3')
 
     companion object {
         /**

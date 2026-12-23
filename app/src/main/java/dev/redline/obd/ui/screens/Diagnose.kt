@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,6 +55,7 @@ import dev.redline.obd.core.data.UnitFormatter
 import dev.redline.obd.core.obd.Dtc
 import dev.redline.obd.core.obd.DtcKind
 import dev.redline.obd.core.obd.FreezeFrame
+import dev.redline.obd.core.obd.ObdProtocol
 import dev.redline.obd.core.obd.Pids
 import dev.redline.obd.core.obd.Readiness
 import dev.redline.obd.ui.components.EmptyState
@@ -108,7 +110,7 @@ fun DiagnoseScreen(app: RedlineApp, onConnect: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Panel {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val j1939 = connected.info.protocol == dev.redline.obd.core.obd.ObdProtocol.J1939
+                val j1939 = connected.info.protocol == ObdProtocol.J1939
                 val mil = readiness?.milOn == true || (j1939 && !codes.isNullOrEmpty())
                 StatusDot(if (mil) g.warn else g.good, 10)
                 Spacer(Modifier.width(12.dp))
@@ -161,7 +163,7 @@ fun DiagnoseScreen(app: RedlineApp, onConnect: () -> Unit) {
                     }
                 }
             }
-            if (connected.info.protocol != dev.redline.obd.core.obd.ObdProtocol.J1939) {
+            if (connected.info.protocol != ObdProtocol.J1939) {
                 Spacer(Modifier.height(12.dp))
                 OutlinedButton(onClick = { confirmClear = true }, Modifier.fillMaxWidth()) { Text("Clear codes", color = g.alarm) }
             }
@@ -191,7 +193,7 @@ fun DiagnoseScreen(app: RedlineApp, onConnect: () -> Unit) {
         }
 
         // ---- freeze frame
-        if (connected.info.protocol != dev.redline.obd.core.obd.ObdProtocol.J1939) {
+        if (connected.info.protocol != ObdProtocol.J1939) {
         SectionLabel("Freeze frame")
         Panel(padding = freeze == null) {
             val f = freeze
@@ -282,7 +284,7 @@ fun DiagnoseScreen(app: RedlineApp, onConnect: () -> Unit) {
 }
 
 @Composable
-private fun Chip(text: String, color: androidx.compose.ui.graphics.Color) {
+private fun Chip(text: String, color: Color) {
     Box(Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.14f)).padding(horizontal = 7.dp, vertical = 2.dp)) {
         Text(text, fontSize = 11.sp, color = color, fontWeight = FontWeight.Medium)
     }

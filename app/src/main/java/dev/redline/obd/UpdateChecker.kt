@@ -1,16 +1,18 @@
 package dev.redline.obd
 
+import android.os.Build
 import dev.redline.obd.core.update.ReleaseInfo
 import dev.redline.obd.core.update.UpdateInfo
 import dev.redline.obd.core.update.Updates
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONArray
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * Checks GitHub for a newer release of Redline. Asks the public releases API once when the app
@@ -44,7 +46,7 @@ class UpdateChecker(private val scope: CoroutineScope, private val installedVers
     val installed get() = installedVersion
 
     /** False under Robolectric (screenshot tests), so tests never reach the network. */
-    val enabled = android.os.Build.FINGERPRINT != "robolectric"
+    val enabled = Build.FINGERPRINT != "robolectric"
 
     /** For tests and previews: show a result without asking GitHub. */
     internal fun setStateForTest(s: State, popup: Boolean = false) { _state.value = s; _popup.value = popup }
@@ -62,7 +64,7 @@ class UpdateChecker(private val scope: CoroutineScope, private val installedVers
         scope.launch(Dispatchers.IO) {
             _state.value = runCatching { fetch() }.fold(
                 onSuccess = { list -> Updates.newer(list, installedVersion)?.let { State.Available(it) } ?: State.UpToDate },
-                onFailure = { State.Failed(if (it is java.io.IOException) "no connection to GitHub" else it.message ?: "something went wrong") },
+                onFailure = { State.Failed(if (it is IOException) "no connection to GitHub" else it.message ?: "something went wrong") },
             )
             if (fromLaunch && _state.value is State.Available) _popup.value = true
         }

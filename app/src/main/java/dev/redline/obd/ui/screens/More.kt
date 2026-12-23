@@ -4,14 +4,15 @@
  *   - Custom PIDs (this file): list, editor with a live "Test now", Torque-format CSV import and export.
  *   - Adapter console (this file): send raw commands; polling pauses while it's open. Shows and shares the log.
  *   - About (this file): version, Ko-fi, links.
- *   - Vehicles, Alerts, Performance, CAN bus monitor and Automation & sharing live in Tools.kt.
+ *   - Vehicles, Alerts, Performance, CAN bus monitor and Automation & sharing each have their own
+ *     file: Vehicles.kt, AlertsScreen.kt, PerformanceSuite.kt, CanMonitor.kt, IntegrationsScreen.kt.
  */
 package dev.redline.obd.ui.screens
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,7 +43,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,7 +53,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,29 +68,30 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.redline.obd.Links
 import dev.redline.obd.RedlineApp
 import dev.redline.obd.Store
+import dev.redline.obd.appVersion
 import dev.redline.obd.core.ConnState
 import dev.redline.obd.core.LogLine
+import dev.redline.obd.core.data.AppSettings
 import dev.redline.obd.core.data.CustomPid
 import dev.redline.obd.core.data.EconomyUnit
-import dev.redline.obd.core.data.FuelType
 import dev.redline.obd.core.data.PressureUnit
 import dev.redline.obd.core.data.ThemeMode
-import dev.redline.obd.core.data.UnitFormatter
+import dev.redline.obd.core.data.TorqueCsv
 import dev.redline.obd.core.obd.Expression
 import dev.redline.obd.core.obd.ObdProtocol
-import dev.redline.obd.core.obd.Pids
+import dev.redline.obd.openUrl
 import dev.redline.obd.ui.components.ChoiceRow
 import dev.redline.obd.ui.components.NavRow
 import dev.redline.obd.ui.components.Panel
 import dev.redline.obd.ui.components.SectionLabel
 import dev.redline.obd.ui.components.Segmented
 import dev.redline.obd.ui.components.ToggleRow
+import dev.redline.obd.ui.components.UpdateSettings
 import dev.redline.obd.ui.theme.LocalGauge
-import dev.redline.obd.ui.theme.Numeric
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 private enum class Sub { NONE, SETTINGS, CUSTOM, PERF, CONSOLE, ABOUT, VEHICLES, ALERTS, CAN, INTEGRATIONS }
 
@@ -160,7 +163,7 @@ private fun SubPage(title: String, onBack: () -> Unit, content: @Composable () -
 @Composable
 private fun SettingsContent(app: RedlineApp) {
     val s by app.store.settings.collectAsState()
-    fun set(f: (dev.redline.obd.core.data.AppSettings) -> dev.redline.obd.core.data.AppSettings) = app.store.update(f)
+    fun set(f: (AppSettings) -> AppSettings) = app.store.update(f)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         SectionLabel("Units")
         Panel {
@@ -221,7 +224,7 @@ private fun SettingsContent(app: RedlineApp) {
         }
 
         SectionLabel("Updates")
-        dev.redline.obd.ui.components.UpdateSettings(app)
+        UpdateSettings(app)
         Spacer(Modifier.height(32.dp))
     }
 }
@@ -235,11 +238,11 @@ private fun CustomPidsContent(app: RedlineApp) {
     var creating by remember { mutableStateOf(false) }
     var importMsg by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
-    val importer = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+    val importer = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val text = runCatching { ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
             ?: run { importMsg = "Couldn't read that file."; return@rememberLauncherForActivityResult }
-        val r = dev.redline.obd.core.data.TorqueCsv.import(text) { Store.newId() }
+        val r = TorqueCsv.import(text) { Store.newId() }
         val existing = list.map { it.request + "|" + it.header }.toSet()
         val fresh = r.pids.filter { (it.request + "|" + it.header) !in existing }
         app.store.setCustom(list + fresh)
@@ -247,9 +250,9 @@ private fun CustomPidsContent(app: RedlineApp) {
             (if (r.pids.size > fresh.size) ", ${r.pids.size - fresh.size} already present" else "") +
             (if (r.skipped.isNotEmpty()) ". Skipped ${r.skipped.size}: " + r.skipped.take(3).joinToString("; ") { "${it.first} (${it.second})" } else ".")
     }
-    val exporter = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+    val exporter = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        runCatching { ctx.contentResolver.openOutputStream(uri)?.use { it.write(dev.redline.obd.core.data.TorqueCsv.export(list).toByteArray()) } }
+        runCatching { ctx.contentResolver.openOutputStream(uri)?.use { it.write(TorqueCsv.export(list).toByteArray()) } }
         importMsg = "Exported ${list.size} PIDs."
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -269,8 +272,8 @@ private fun CustomPidsContent(app: RedlineApp) {
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { creating = true }) { Text("Add") }
-            androidx.compose.material3.OutlinedButton(onClick = { importer.launch(arrayOf("text/*", "application/octet-stream", "*/*")) }) { Text("Import CSV") }
-            if (list.isNotEmpty()) androidx.compose.material3.OutlinedButton(onClick = { exporter.launch("redline-pids.csv") }) { Text("Export") }
+            OutlinedButton(onClick = { importer.launch(arrayOf("text/*", "application/octet-stream", "*/*")) }) { Text("Import CSV") }
+            if (list.isNotEmpty()) OutlinedButton(onClick = { exporter.launch("redline-pids.csv") }) { Text("Export") }
         }
         importMsg?.let { Text(it, Modifier.padding(4.dp, 10.dp), style = MaterialTheme.typography.bodySmall) }
         Spacer(Modifier.height(24.dp))
@@ -383,7 +386,7 @@ private fun ConsoleContent(app: RedlineApp) {
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Log all adapter traffic", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            androidx.compose.material3.Switch(traffic, { traffic = it; app.obd.logTraffic = it })
+            Switch(traffic, { traffic = it; app.obd.logTraffic = it })
             IconButton(onClick = {
                 val text = log.joinToString("\n") { "${it.clock} ${it.kind.name.padEnd(5)} ${it.text}" }
                 ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
@@ -432,10 +435,8 @@ private fun ConsoleContent(app: RedlineApp) {
 @Composable
 private fun AboutContent() {
     val ctx = LocalContext.current
-    val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
-    fun open(url: String) = runCatching {
-        ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
+    val version = remember { ctx.appVersion() }
+    fun open(url: String) = ctx.openUrl(url)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("Redline $version", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(8.dp))
@@ -444,7 +445,7 @@ private fun AboutContent() {
                 "Supports CAN, ISO 9141-2, KWP2000, J1850 and J1939. No ads, no accounts, no tracking.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        dev.redline.obd.Links.KOFI?.let { kofi ->
+        Links.KOFI?.let { kofi ->
             Spacer(Modifier.height(20.dp))
             Panel {
                 Text("Support Redline", style = MaterialTheme.typography.titleMedium)
@@ -457,11 +458,11 @@ private fun AboutContent() {
         }
         SectionLabel("Project")
         Panel(padding = false) {
-            NavRow("Source code", "github.com/lionblaze55/redline") { open(dev.redline.obd.Links.REPO) }
+            NavRow("Source code", "github.com/lionblaze55/redline") { open(Links.REPO) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            NavRow("Report a problem", "Include the shared log from Adapter console") { open(dev.redline.obd.Links.ISSUES) }
+            NavRow("Report a problem", "Include the shared log from Adapter console") { open(Links.ISSUES) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            NavRow("Releases", "Download the latest APK") { open(dev.redline.obd.Links.RELEASES) }
+            NavRow("Releases", "Download the latest APK") { open(Links.RELEASES) }
         }
         Text(
             "Licensed under GPL-3.0. Map data © OpenStreetMap contributors. Redline ships no third-party PID lists or DBC files.",
@@ -474,7 +475,7 @@ private fun AboutContent() {
 private fun PhoneSensorSettings(app: RedlineApp) {
     val s by app.store.settings.collectAsState()
     var granted by remember { mutableStateOf(app.sensors.hasLocationPermission()) }
-    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         granted = app.sensors.hasLocationPermission(); app.sensors.update()
     }
     Panel(padding = false) {
