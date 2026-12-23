@@ -4,6 +4,8 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## [0.5.2] - 2026-12-23
+
 ### Added
 - Tap a gauge on the dashboard to see its full name and what it measures.
 - Exported CSV files start with the car, VIN, start time, adapter and protocol, so a shared file says which car it came from.
