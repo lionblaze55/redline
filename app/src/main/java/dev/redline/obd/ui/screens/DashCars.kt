@@ -97,7 +97,9 @@ fun CarBar(app: RedlineApp, onCustomize: () -> Unit) {
         }
     }
 
-    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+      // The car name and Auto badge take all the width the ⋮ button doesn't need, so the button sits at the right edge.
+      Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f, fill = false)) {
             Row(Modifier.clip(RoundedCornerShape(50)).clickable { carMenu = true }.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -126,7 +128,7 @@ fun CarBar(app: RedlineApp, onCustomize: () -> Unit) {
         }
         if (isAuto) Text("Auto", Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(horizontal = 10.dp, vertical = 3.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.weight(1f))
+      }
         Box {
             IconButton(onClick = { dashMenu = true }) { Icon(Icons.Filled.MoreVert, "Dashboard options") }
             DropdownMenu(dashMenu, { dashMenu = false }) {
