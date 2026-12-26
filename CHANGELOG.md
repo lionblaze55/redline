@@ -4,6 +4,8 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## [0.5.7] - 2026-12-26
+
 ### Changed
 - A recorded drive now holds every sensor the car has, not only the ones that were on screen. The extra sensors share whatever room each polling cycle has to spare, and the ones that are changing (fuel trim, timing, oxygen sensors) are read more often than the ones that aren't (fuel level, distance counters), so the gauges you're watching barely slow down.
 - Older cars (K-line and J1850, such as a 1998 Volvo) are read faster where the adapter allows it. Redline tells the adapter not to wait for further replies when only one computer is on the bus; if the adapter can't do that, it lets the adapter shorten its own wait instead. Each is tested at connect and only kept if the car still answers, and the time per reading is written to the adapter log.
