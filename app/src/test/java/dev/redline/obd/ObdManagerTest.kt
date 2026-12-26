@@ -84,12 +84,13 @@ class ObdManagerTest {
         withTimeout(30_000) { m.values.first { (it["trip.distance"] ?: 0.0) > 0.02 } }
         val before = m.values.value["trip.distance"]!!
         m.resetTrip()
-        delay(100)
-        // The summary file is rewritten every 3 s; read it right after the next write.
-        val old = m.sessions.list().singleOrNull()?.distanceKm
-        val logged = withTimeout(10_000) {
+        // The summary file is rewritten every few seconds. Wait for one written after the reset: the
+        // drive's distance carries on from where it was, so it's the first one past the old figure.
+        // (An earlier version took the first summary to appear, which on a slow machine could be one
+        // written before any distance had been counted.)
+        val logged = withTimeout(30_000) {
             var d: Double?
-            do { delay(20); d = m.sessions.list().singleOrNull()?.distanceKm } while (d == null || d == old)
+            do { delay(20); d = m.sessions.list().singleOrNull()?.distanceKm } while (d == null || d <= before)
             d
         }
         val trip = m.values.value["trip.distance"]!!
