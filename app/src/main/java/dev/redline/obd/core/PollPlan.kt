@@ -17,23 +17,11 @@ class PollPlan(
     val fast: List<Int>, val slow: List<Int>, val customs: List<CustomPid>,
     /**
      * While a drive is being recorded: every other sensor the car has, so the log holds all of them
-     * and not only what happened to be on screen. They are read a few per cycle in rotation ([next]),
-     * which costs the gauges on screen very little.
+     * and not only what happened to be on screen. [BackgroundScheduler] decides which of them get
+     * the spare room in each cycle.
      */
     val background: List<Int> = emptyList(),
 ) {
-    /**
-     * The background sensors to read in cycle number [cycle]: [perCycle] of them, taking turns.
-     * Cars that answer several sensors per request can afford more per cycle than an old K-line car
-     * that answers one at a time.
-     */
-    fun next(cycle: Long, perCycle: Int): List<Int> {
-        if (background.isEmpty() || perCycle <= 0) return emptyList()
-        val n = minOf(perCycle, background.size)
-        val start = ((cycle * n) % background.size).toInt()
-        return List(n) { background[(start + it) % background.size] }
-    }
-
     companion object {
         /** Read on every recorded drive whatever is on screen, so every log has the basics. */
         private val CORE = listOf(0x0C, 0x0D, 0x05, 0x04, 0x11)
@@ -84,6 +72,16 @@ class PollPlan(
         }
 
         /**
+         * How many background sensors one cycle can carry when [foreground] sensors are already in it.
+         * A car that answers several sensors per request ([maxBatch] > 1) has free seats in its last
+         * request, which cost nothing, and gets at least a few more. A car that answers one at a time
+         * gets one extra for every three on screen, so the gauges slow by about a third at most.
+         */
+        fun backgroundBudget(foreground: Int, maxBatch: Int): Int =
+            if (maxBatch > 1) ((maxBatch - foreground % maxBatch) % maxBatch).let { free -> if (free >= 2) free else free + maxBatch }
+            else maxOf(1, foreground / 3)
+
+        /**
          * Split [pids] into requests of up to [max] (at most six, the CAN limit). PIDs whose reply
          * length isn't known go one per request, because a combined reply couldn't be split.
          */
@@ -92,4 +90,43 @@ class PollPlan(
             return known.chunked(max.coerceIn(1, 6)) + (pids - known.toSet()).map { listOf(it) }
         }
     }
+}
+
+/**
+ * Shares the spare room in each poll cycle among the sensors nobody is looking at, giving more of
+ * it to the ones that are actually changing.
+ *
+ * Every background sensor starts equal. Each time one is read, its turn comes round sooner if the
+ * value moved (fuel trim, timing, oxygen sensors while driving) and later if it didn't (fuel level,
+ * distance since codes were cleared, barometric pressure), up to [maxInterval] times less often. So
+ * the log gets every sensor, and the fast-moving ones at the best rate the car allows, without
+ * anyone having to say which is which. It adapts as conditions change: coolant temperature is busy
+ * during warm-up and quiet afterwards.
+ */
+class BackgroundScheduler(private val maxInterval: Int = 8) {
+    private var turn = 0L
+    private val due = HashMap<Int, Long>()
+    private val interval = HashMap<Int, Int>()
+    private val last = HashMap<Int, Double>()
+
+    /** The [n] sensors from [pids] whose turn is nearest. Always fills the room there is. */
+    fun pick(pids: List<Int>, n: Int): List<Int> {
+        if (pids.isEmpty() || n <= 0) return emptyList()
+        turn++
+        return pids.sortedWith(compareBy({ due[it] ?: 0L }, { it })).take(n).onEach {
+            // Until its reading comes back, assume the slowest rate, so one that never answers doesn't hog a seat.
+            due[it] = turn + (interval[it] ?: 1)
+        }
+    }
+
+    /** The reading that came back for [pid]; null if the car didn't answer for it. */
+    fun result(pid: Int, value: Double?) {
+        val moved = value != null && last[pid].let { it == null || it != value }
+        if (value != null) last[pid] = value
+        val next = if (moved) 1 else minOf((interval[pid] ?: 1) * 2, maxInterval)
+        interval[pid] = next
+        due[pid] = turn + next
+    }
+
+    fun reset() { turn = 0; due.clear(); interval.clear(); last.clear() }
 }

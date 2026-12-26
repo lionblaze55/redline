@@ -216,6 +216,9 @@ class ObdManager(
     // When the car's speed was last read, for the speedometer error.
     @Volatile private var obdSpeedMs = 0L
     private val speedometer = SpeedometerError()
+    // Which off-screen sensors get the spare room in each cycle while recording.
+    private val background = BackgroundScheduler()
+    private var backgroundNow: List<Int> = emptyList()
     // Estimated boost with one-sample airflow spikes taken out.
     private val boostEst = SpikeFilter()
 
@@ -508,6 +511,7 @@ class ObdManager(
         var lastVoltage = 0L
         lastTick = System.currentTimeMillis()
         lastCarMs = lastTick; stalled = false
+        background.reset()
         // Requests in a row the car hasn't answered, and whether we've decided it has gone quiet
         // (ignition off). While quiet, only one sensor is asked for per cycle, as a probe.
         var unanswered = 0
@@ -558,9 +562,12 @@ class ObdManager(
                 // While quiet, one sensor is asked for as a probe. Engine speed if nothing else is wanted,
                 // so a parked car with no gauges on screen is still noticed when it starts.
                 val pids = if (quiet) listOf(plan.fast.firstOrNull() ?: plan.slow.firstOrNull() ?: 0x0C)
-                    else plan.fast + (if (cycle % 8 == 0L) plan.slow else emptyList()) +
-                        // Everything else the car has, a few per cycle, so the drive log is complete.
-                        plan.next(cycle, if (sess.multiPid) 3 else 1)
+                    else (plan.fast + if (cycle % 8 == 0L) plan.slow else emptyList()).let { front ->
+                        // Everything else the car has, in whatever room the cycle has to spare, so the
+                        // drive log is complete. The scheduler favours the sensors that are changing.
+                        backgroundNow = background.pick(plan.background, PollPlan.backgroundBudget(front.size, if (sess.multiPid) sess.maxBatch else 1))
+                        front + backgroundNow
+                    }
                 // Nothing to ask for (no gauges on screen): silence is expected, not a stall.
                 if (pids.isEmpty()) lastCarMs = now0
                 if (pids.isNotEmpty()) {
@@ -577,6 +584,7 @@ class ObdManager(
                             val v = runCatching { def.decode(data) }.getOrNull() ?: continue
                             out[def.key] = v
                         }
+                        for (pid in b) if (pid in backgroundNow) background.result(pid, Pids.byPid[pid]?.let { out[it.key] })
                         if (out.isNotEmpty()) publish(out, time)
                         // With many sensors on a slow K-line car one cycle takes many seconds. Keep the trip
                         // totals ticking inside it, or distance and fuel would come out short.

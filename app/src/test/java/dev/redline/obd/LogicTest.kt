@@ -44,14 +44,43 @@ class LogicTest {
         assertTrue(plan(emptySet()).let { it.fast.isEmpty() && it.slow.isEmpty() })
     }
 
-    @Test fun `while recording, every other sensor the car has is read in rotation`() {
+    @Test fun `while recording, every other sensor the car has is wanted in the background`() {
         assertTrue("nothing extra when not recording", plan(setOf("01.0C")).background.isEmpty())
-        val p = plan(setOf("01.0C", "01.0F"), recording = true)
-        // On screen or core: RPM, speed, coolant, load, throttle, airflow, intake temp. The rest wait their turn.
-        assertEquals(listOf(0x2F, 0x44), p.background)
-        assertEquals(listOf(0x2F), p.next(0, 1)); assertEquals(listOf(0x44), p.next(1, 1)); assertEquals(listOf(0x2F), p.next(2, 1))
-        assertEquals(listOf(0x2F, 0x44), p.next(5, 3))
-        assertTrue(plan(setOf("01.0C")).next(3, 2).isEmpty())
+        // On screen or core: RPM, speed, coolant, load, throttle, airflow, intake temp. The rest are background.
+        assertEquals(listOf(0x2F, 0x44), plan(setOf("01.0C", "01.0F"), recording = true).background)
+    }
+
+    @Test fun `spare room in a cycle goes to background sensors`() {
+        assertEquals("one at a time: one extra per three on screen", 1, PollPlan.backgroundBudget(5, 1))
+        assertEquals(2, PollPlan.backgroundBudget(6, 1))
+        assertEquals(1, PollPlan.backgroundBudget(1, 1))
+        assertEquals("five on screen leaves one free seat, so add a request", 7, PollPlan.backgroundBudget(5, 6))
+        assertEquals("three free seats cost nothing", 3, PollPlan.backgroundBudget(3, 6))
+        assertEquals(6, PollPlan.backgroundBudget(6, 6))
+    }
+
+    @Test fun `background sensors that change are read more often than ones that don't`() {
+        val s = dev.redline.obd.core.BackgroundScheduler()
+        val pids = listOf(0x06, 0x0E, 0x2F, 0x31) // trim and timing move; fuel level and distance don't
+        val reads = HashMap<Int, Int>()
+        var n = 0
+        repeat(200) {
+            for (pid in s.pick(pids, 1)) {
+                reads[pid] = (reads[pid] ?: 0) + 1
+                s.result(pid, if (pid == 0x06 || pid == 0x0E) (n++).toDouble() else 42.0)
+            }
+        }
+        assertEquals(200, reads.values.sum())
+        assertTrue("every sensor is still read: $reads", pids.all { (reads[it] ?: 0) >= 10 })
+        assertTrue("moving ones several times as often: $reads", reads[0x06]!! > 3 * reads[0x2F]!! && reads[0x0E]!! > 3 * reads[0x31]!!)
+        // A sensor that starts moving gets its share back.
+        val before = reads[0x2F]!!
+        repeat(40) { for (pid in s.pick(pids, 1)) { reads[pid] = reads[pid]!! + 1; s.result(pid, (n++).toDouble()) } }
+        assertTrue(reads[0x2F]!! - before >= 8)
+        // One that never answers doesn't hold up the rest.
+        val t = dev.redline.obd.core.BackgroundScheduler()
+        val got = (1..40).flatMap { t.pick(listOf(1, 2), 1).onEach { p -> t.result(p, if (p == 1) null else it.toDouble()) } }
+        assertTrue(got.count { it == 2 } > 25)
     }
 
     @Test fun `requests hold at most six sensors, and unknown lengths go alone`() {

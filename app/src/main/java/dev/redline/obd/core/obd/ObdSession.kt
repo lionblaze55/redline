@@ -241,6 +241,16 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
             responseCount = counted
             log(if (counted) "Response-count shortcut: on (${(t2 - t1) / 2} ms a reading instead of ${t1 - t0} ms)"
                 else "Response-count shortcut: not supported by this adapter (${t1 - t0} ms a reading)")
+            // Without the shortcut, the next best thing is to let the adapter shorten its own wait as
+            // far as it dares (ATAT2). Only if the setting was left at its default, and only if the car
+            // still answers every time; otherwise go back.
+            if (!counted && plain && opts.adaptiveTiming == 1 && tryCmd("ATAT2").ok()) {
+                val t3 = System.currentTimeMillis()
+                val fine = (1..3).all { ok(tryCmd("01%02X".format(pid), requestTimeout)) }
+                val each = (System.currentTimeMillis() - t3) / 3
+                if (fine) log("Aggressive adaptive timing: on ($each ms a reading)")
+                else { tryCmd("ATAT1"); log("Aggressive adaptive timing: this car needs the normal wait") }
+            }
         }
         if (protocol.isCan && opts.multiPid && testPids.size >= 2) {
             val req = testPids.take(3)

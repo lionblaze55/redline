@@ -54,7 +54,7 @@ Paths are relative to `app/src/main/java/dev/redline/obd/`. Each file starts wit
 | `PhoneSensors.kt` | GPS, barometer and accelerometer as live values. |
 | `AlertPlayer.kt`, `AutoStartReceiver.kt`, `LiveWidget.kt`, `Integrations.kt` | Alert sounds, starting with the car's Bluetooth, the widget, the Tasker broadcast and HTTP upload. |
 | `core/ObdManager.kt` | One connection from start to finish: connect and reconnect, the poll loop, calculated values and the trip computer, when a drive starts and ends, replay. |
-| `core/PollPlan.kt` | Which PIDs one poll cycle asks for. Pure, so it's unit-tested directly. |
+| `core/PollPlan.kt` | Which PIDs one poll cycle asks for, and `BackgroundScheduler`, which shares the spare room in each cycle among off-screen sensors while recording. Pure, so it's unit-tested directly. |
 | `core/obd/Pids.kt` | Every standard PID and calculated value: key, name, gauge label, unit, range, formula. |
 | `core/obd/Glossary.kt` | The plain-language explanation shown when a gauge is tapped. |
 | `core/obd/ObdSession.kt`, `ResponseParser.kt` | Talking OBD to the car, and turning raw adapter output into messages. |
