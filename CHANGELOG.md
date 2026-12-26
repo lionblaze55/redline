@@ -4,6 +4,8 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## [0.5.4] - 2026-12-26
+
 ### Changed
 - Housekeeping, with no change to how the app behaves: the two largest source files are split so each screen and helper has its own file, the polling plan, speedometer error and terrain logic are separate classes with their own tests, and unused code is gone.
 - The wiki's Architecture page has a table of which file holds what, and the docs check now fails if a page names a source file that doesn't exist.
