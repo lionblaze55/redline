@@ -112,6 +112,7 @@ private fun ProfileDialog(
 ) {
     var name by remember { mutableStateOf(p.name) }
     var turbo by remember { mutableStateOf(p.turbo) }
+    var vin by remember { mutableStateOf(p.vin) }
     // Cars chosen from the list already have sensible figures, so those start folded away.
     var details by remember { mutableStateOf(p.spec.isBlank()) }
     var fuel by remember { mutableStateOf(p.fuelType) }
@@ -133,6 +134,12 @@ private fun ProfileDialog(
                 if (p.spec.isNotBlank()) Text(p.spec, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = onRepick) { Text(if (p.spec.isBlank()) "Choose from the list of cars" else "Choose a different car") }
                 if (!details) TextButton(onClick = { details = true }) { Text("Edit details") }
+                // The VIN this car is recognised by when it's plugged in (see CarLink). Forgetting it makes
+                // Redline ask "Which car is this?" the next time that car is connected.
+                if (vin.isNotBlank()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Recognised by VIN ending ${vin.takeLast(6)}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { vin = "" }) { Text("Forget") }
+                }
                 if (details) {
                 Segmented(FuelType.entries, fuel, { it.label }) { fuel = it }
                 Row(Modifier.fillMaxWidth().clickable { turbo = !turbo }, verticalAlignment = Alignment.CenterVertically) {
@@ -165,7 +172,7 @@ private fun ProfileDialog(
         confirmButton = {
             TextButton(onClick = {
                 onSave(p.copy(
-                    name = name.ifBlank { "My car" }, fuelType = fuel, turbo = turbo,
+                    name = name.ifBlank { "My car" }, fuelType = fuel, turbo = turbo, vin = vin,
                     displacementL = disp.toDoubleOrNull() ?: p.displacementL,
                     volumetricEfficiency = (ve.toDoubleOrNull() ?: 85.0) / 100,
                     tankL = tank.toDoubleOrNull() ?: p.tankL, weightKg = weight.toDoubleOrNull() ?: p.weightKg,

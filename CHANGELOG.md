@@ -4,6 +4,17 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+### Added
+- Redline now works out which of your cars is connected. A car it hasn't seen before gets a one-time "Which car is this?" question. After that, cars that report a VIN are recognised by it, and older cars that don't are recognised by which sensors they have.
+
+### Changed
+- The drive being recorded belongs to the car named at the top of the dashboard. Choosing a different car while connected moves the whole drive to it.
+- The update check also runs when you come back to the app after more than 12 hours, not only on a fresh launch.
+
+### Fixed
+- Switching cars during a recording left the drive filed under the old car.
+- Connecting to a car with the wrong one selected saved its sensor list under the wrong car.
+
 ## [0.5.4] - 2026-12-26
 
 ### Changed

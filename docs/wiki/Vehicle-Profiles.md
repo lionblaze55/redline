@@ -19,6 +19,19 @@ The list covers cars and light trucks sold in the US from 1984 to 2020. For anyt
 
 **Choose a different car** in the editor re-runs the picker for an existing profile. It keeps the car's dashboard and VIN.
 
+## How Redline knows which car is connected
+
+Each saved car has its own dashboard and its own drive logs, so Redline needs to know which one you've plugged into.
+
+- **Cars that report a VIN** (most cars from about 2005 on). The first time Redline sees a VIN it doesn't know, it asks **Which car is this?** Pick the car, or add it. After that the car is selected automatically every time, whatever was selected before.
+- **Cars that don't report a VIN** (most older cars). Redline remembers which sensors each car has, and that list is different for almost every engine. If the car you connect matches a different saved car than the one selected, Redline switches to it. If it matches none, or more than one, it asks.
+- **A car you've never connected** is taken to be whichever car is selected.
+- **Not now** on the question carries on with the selected car and asks again next time.
+
+Choosing a different car at the top of the dashboard while connected tells Redline "this is the car I'm plugged into": the drive being recorded moves to that car. To look at another car's dashboard without changing anything, disconnect first.
+
+If a car gets linked to the wrong VIN, open it under More › Vehicles and tap **Forget** next to the VIN. Redline will ask again the next time that car is connected.
+
 ## Fields
 
 | Field | Default | Used for |

@@ -31,6 +31,7 @@ class UpdateChecker(private val scope: CoroutineScope, private val installedVers
         data class Failed(val message: String) : State
     }
 
+    @Volatile private var lastCheckMs = 0L
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state
 
@@ -58,8 +59,17 @@ class UpdateChecker(private val scope: CoroutineScope, private val installedVers
         check(fromLaunch = true)
     }
 
+    /**
+     * The app has come to the front. Phones keep apps alive for days, so "once per launch" alone
+     * can leave someone several versions behind; look again if the last look was over 12 hours ago.
+     */
+    fun checkIfStale() {
+        if (launchChecked && System.currentTimeMillis() - lastCheckMs > 12 * 3600_000L) check(fromLaunch = true)
+    }
+
     fun check(fromLaunch: Boolean = false) {
         if (_state.value == State.Checking) return
+        lastCheckMs = System.currentTimeMillis()
         _state.value = State.Checking
         scope.launch(Dispatchers.IO) {
             _state.value = runCatching { fetch() }.fold(

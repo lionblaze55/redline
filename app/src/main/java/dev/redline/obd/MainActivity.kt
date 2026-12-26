@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         app.obd.wake() // if Redline is waiting to retry a lost adapter, opening the app is a good moment
+        if (app.store.settings.value.checkUpdatesOnLaunch && app.updates.enabled) app.updates.checkIfStale()
     }
 
     /**

@@ -48,6 +48,7 @@ Paths are relative to `app/src/main/java/dev/redline/obd/`. Each file starts wit
 |---|---|
 | `RedlineApp.kt` | Builds the store, the manager and the helpers, and connects them. Start here. |
 | `Store.kt` | Everything saved between runs: settings, each car's dashboard, custom PIDs, vehicle profiles, alert rules, the DBC file. |
+| `CarLink.kt` | Which saved car a connection belongs to: recognising it by VIN or by its sensors, asking when it can't tell, and keeping the drive filed under the selected car. |
 | `DashFile.kt` | The shared dashboard file format (share, save, import). |
 | `UpdateChecker.kt` | Asks GitHub for the latest release. |
 | `PhoneSensors.kt` | GPS, barometer and accelerometer as live values. |
@@ -102,6 +103,7 @@ Values are stored and processed in canonical metric units: km/h, °C, kPa, L, g/
 - `ObdManagerTest`: the whole manager against the simulator: what gets polled, trip totals, ignition off, stalls, when a drive ends, reconnecting.
 - `LogicTest`: the pure pieces on their own: the poll plan, speedometer error, the spike filter, live terrain.
 - `TerrainTest`: grade, climb, the barometer's speed correction and the fuel model.
+- `CarLinkTest`: recognising a car by VIN or by its sensors, the "which car is this?" question, and a drive following a change of car.
 - `DashboardsTest`: the Auto dashboard, per-car dashboards, the dashboard file format and the car list.
 - `UpdatesTest`: the update check.
 - `ScreenshotTest`: Robolectric renders of every screen, run on demand.

@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -126,7 +129,7 @@ fun CarBar(app: RedlineApp, editing: Boolean, onEdit: () -> Unit) {
                 HorizontalDivider()
                 if (vin != null) DropdownMenuItem({ Text("The connected car is ${car.name}") }, {
                     carMenu = false
-                    app.store.setProfiles(profiles.map { if (it.id == car.id) it.copy(vin = vin) else it })
+                    app.cars.thisIs(car.id)
                     toast(ctx, "Redline will switch to ${car.name} when it sees this car")
                 })
                 DropdownMenuItem({ Text("Add a car…") }, { carMenu = false; adding = true })
@@ -151,17 +154,7 @@ fun CarBar(app: RedlineApp, editing: Boolean, onEdit: () -> Unit) {
         }
     }
 
-    if (adding) VehiclePickerDialog(fmt, vin ?: "", onDismiss = { adding = false }, onPicked = { p ->
-        adding = false
-        app.store.setProfiles(profiles + p)
-        app.store.update { it.copy(activeProfile = p.id) }
-    }, onManual = {
-        adding = false
-        val p = VehicleProfile(Store.newId(), "New car", vin = vin ?: "")
-        app.store.setProfiles(profiles + p)
-        app.store.update { it.copy(activeProfile = p.id) }
-        toast(ctx, "Added. Fill in its details under More › Vehicles")
-    })
+    if (adding) AddCarDialog(app, vin ?: "") { adding = false }
 
     if (confirmReset) AlertDialog(
         onDismissRequest = { confirmReset = false },
@@ -228,4 +221,70 @@ private fun InputStream.readNBytesCompat(max: Int): ByteArray {
     val buf = ByteArray(8192)
     while (out.size() < max) { val n = read(buf, 0, minOf(buf.size, max - out.size())); if (n <= 0) break; out.write(buf, 0, n) }
     return out.toByteArray()
+}
+
+/**
+ * Add a car from the year/make/model list (or by hand) and select it. [vin] is the connected car's
+ * VIN when this is that car, so it is recognised next time; "" otherwise.
+ */
+@Composable
+fun AddCarDialog(app: RedlineApp, vin: String, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    val settings by app.store.settings.collectAsState()
+    val fmt = remember(settings) { UnitFormatter(settings) }
+    fun add(p: VehicleProfile) {
+        app.store.setProfiles(app.store.profiles.value + p)
+        if (vin.isNotBlank()) app.cars.thisIs(p.id) else app.store.update { it.copy(activeProfile = p.id) }
+        onDone()
+    }
+    VehiclePickerDialog(fmt, vin, onDismiss = onDone, onPicked = ::add, onManual = {
+        add(VehicleProfile(Store.newId(), "New car", vin = vin))
+        toast(ctx, "Added. Fill in its details under More › Vehicles")
+    })
+}
+
+/**
+ * Asks which saved car is connected, when Redline can't tell: the car reports a VIN no saved car
+ * has, or it reports none and its sensors don't match the selected car. See [dev.redline.obd.CarLink].
+ */
+@Composable
+fun WhichCarDialog(app: RedlineApp) {
+    val ask by app.cars.asking.collectAsState()
+    val profiles by app.store.profiles.collectAsState()
+    val settings by app.store.settings.collectAsState()
+    var adding by remember { mutableStateOf(false) }
+    val a = ask ?: return
+    if (adding) { AddCarDialog(app, a.vin) { adding = false }; return }
+    // A car already linked to a VIN is a different physical car, so it isn't offered.
+    // The one whose remembered sensors match goes first.
+    val candidates = profiles.filter { it.vin.isBlank() }.sortedByDescending { it.id == a.likely }
+    val selected = profiles.firstOrNull { it.id == settings.activeProfile }
+    AlertDialog(
+        onDismissRequest = { app.cars.notNow() },
+        title = { Text("Which car is this?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    if (a.vin.isNotBlank()) "Redline hasn't seen this car before. Pick it and it will be recognised from now on, with its own dashboard and drive logs."
+                    else "This car's sensors don't match ${selected?.name ?: "the selected car"}. Pick the right one so this drive is filed under it.",
+                    style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(8.dp))
+                candidates.forEach { p ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { app.cars.thisIs(p.id) }.padding(vertical = 10.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(p.name, style = MaterialTheme.typography.bodyLarge)
+                            if (p.spec.isNotBlank()) Text(p.spec, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        val note = if (p.id == a.likely) "same sensors" else if (p.id == settings.activeProfile) "selected" else null
+                        if (note != null) Text(note, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { adding = true }.padding(vertical = 10.dp, horizontal = 4.dp)) {
+                    Text("A car that isn't in the list…", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { app.cars.notNow() }) { Text("Not now") } },
+    )
 }

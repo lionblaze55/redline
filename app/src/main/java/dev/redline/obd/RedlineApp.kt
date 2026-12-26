@@ -44,6 +44,8 @@ class RedlineApp : Application() {
     lateinit var sensors: PhoneSensors; private set
     lateinit var alertPlayer: AlertPlayer; private set
     lateinit var updates: UpdateChecker; private set
+    /** Which saved car the connection belongs to; see [CarLink]. */
+    lateinit var cars: CarLink; private set
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
@@ -62,8 +64,9 @@ class RedlineApp : Application() {
             alertRules = { store.alerts.value },
             dbc = { store.dbc.value },
             onLinkChanged = { up, label -> onLink(up, label) },
-            onCarIdentified = ::onCar,
+            onCarIdentified = { vin, pids, target -> cars.onCarIdentified(vin, pids, target) },
         )
+        cars = CarLink(store, { obd }, scope)
         sensors = PhoneSensors(this)
         alertPlayer = AlertPlayer(this).also { it.start(scope) }
         Integrations.start(this, scope)
@@ -89,29 +92,11 @@ class RedlineApp : Application() {
         }
     }
 
-    /**
-     * A car has been connected and identified. If one of the saved vehicles has this VIN, switch to
-     * it (and so to its dashboard); then hand the sensor list to the store so Auto dashboards match
-     * the car. The simulator never switches vehicles and its sensors aren't remembered.
-     */
-    private fun onCar(vin: String?, supported: Set<Int>, target: ConnectTarget) {
-        val sim = target is ConnectTarget.Demo
-        if (!sim && !vin.isNullOrBlank()) {
-            store.profiles.value.firstOrNull { it.vin == vin }?.let { p ->
-                if (p.id != store.settings.value.activeProfile) {
-                    store.update { it.copy(activeProfile = p.id) }
-                    obd.log("Recognised ${p.name} by its VIN")
-                }
-            }
-        }
-        store.setDetected(supported, remember = !sim)
-    }
-
     /** Link up: start the phone sensors and the foreground service. Link down: stop both. */
     private fun onLink(up: Boolean, label: String) {
         // Sensor callbacks are registered on the main looper.
         Handler(mainLooper).post { if (up) sensors.acquire("link") else sensors.release("link") }
-        if (!up) store.clearSimulated()
+        if (!up) cars.onDisconnected()
         val i = Intent(this, ObdService::class.java)
         if (up) {
             i.putExtra(ObdService.EXTRA_LABEL, label)

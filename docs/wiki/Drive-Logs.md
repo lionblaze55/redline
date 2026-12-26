@@ -18,7 +18,9 @@ The log list shows each drive's car, date, distance, duration and top speed.
 
 ## Which car a drive belongs to
 
-Every drive is filed under the car that was selected when it was recorded (or the one Redline recognised by its VIN). Drives on the built-in simulator are filed under **Simulator**.
+A drive belongs to the car named at the top of the dashboard. Redline tries to make that the right car without being asked; [Vehicle profiles](Vehicle-Profiles.md#how-redline-knows-which-car-is-connected) explains how. Drives on the built-in simulator are filed under **Simulator**.
+
+If the wrong car was selected, choose the right one at the top of the dashboard while you're still connected. The drive being recorded moves to it, from its start: one connection is always one physical car, so nothing needs to be thrown away.
 
 - The car's name is the first line of each drive in the list.
 - When you have drives from more than one car, chips at the top of the list narrow it to one car. **All cars** shows everything again.

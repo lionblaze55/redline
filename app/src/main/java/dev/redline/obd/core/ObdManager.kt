@@ -823,6 +823,14 @@ class ObdManager(
         else profile().let { r.carId = it.id; r.carName = it.name }
     }
 
+    /** The selected car has changed (or been renamed) mid-connection: the drive being recorded follows it. */
+    fun retagRecording() {
+        val target = recordingLabel?.third ?: return
+        val before = recorder?.carId
+        tagRecording(target)
+        recorder?.let { if (before != null && before != it.carId) log("This drive is now filed under ${it.carName}") }
+    }
+
     /** The id of the drive being recorded right now, or null. The Logs screen won't delete this one. */
     val recordingId: String? get() = recorder?.id
 

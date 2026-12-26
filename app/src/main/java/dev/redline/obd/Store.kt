@@ -220,6 +220,9 @@ class Store(private val context: Context) {
         refreshDash()
     }
 
+    /** The sensor list remembered for a saved car from the last time it was connected, if any. */
+    @Synchronized fun detectedFor(profileId: String): Set<Int>? = detected[profileId]
+
     @Synchronized fun clearSimulated() { if (simulated != null) { simulated = null; refreshDash() } }
 
     /**

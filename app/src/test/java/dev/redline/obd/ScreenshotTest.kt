@@ -165,6 +165,11 @@ class ScreenshotTest {
         }
         pump(14_000)
         shot("01-dashboard")
+        // A real car Redline hasn't seen before (the question is raised directly; the simulator never asks).
+        app.store.setProfiles(app.store.profiles.value + dev.redline.obd.core.data.VehicleProfile("civic", "2012 Honda Civic", spec = "1.8 L, 4 cyl, automatic"))
+        app.cars.onCarIdentified("2HGFB2F50CH000000", setOf(0x0C, 0x0D), dev.redline.obd.core.transport.ConnectTarget.Wifi("192.168.0.10", 35000))
+        pump(600); shotWithWindows("01d-which-car")
+        app.cars.onDisconnected(); app.store.setProfiles(app.store.profiles.value.filter { it.id != "civic" }); pump(600)
         // Tapping a gauge explains it; the Engine page has the longest labels (for checking, not published).
         click("COOLANT"); shotWithWindows("01b-gauge-explained"); click("Close")
         click("Engine"); pump(1_500); shot("01c-dashboard-engine"); click("Drive"); pump(800)

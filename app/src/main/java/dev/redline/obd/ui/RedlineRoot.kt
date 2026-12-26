@@ -46,6 +46,7 @@ import dev.redline.obd.core.obd.Calculated
 import dev.redline.obd.ui.components.AlertBanner
 import dev.redline.obd.ui.components.StatusDot
 import dev.redline.obd.ui.components.UpdatePopup
+import dev.redline.obd.ui.screens.WhichCarDialog
 import dev.redline.obd.ui.screens.ConnectSheet
 import dev.redline.obd.ui.screens.DashboardScreen
 import dev.redline.obd.ui.screens.DiagnoseScreen
@@ -93,6 +94,7 @@ fun RedlineRoot(
     LaunchedEffect(Unit) { if (settings.checkUpdatesOnLaunch && app.updates.enabled) app.updates.checkOnLaunch() }
 
     if (!driveMode) UpdatePopup(app)
+    WhichCarDialog(app) // the connected car reported a VIN no saved car has
     if (driveMode) {
         BackHandler { driveMode = false }
         DriveMode(app, onExit = { driveMode = false }, onConnect = { driveMode = false; showConnect = true })
