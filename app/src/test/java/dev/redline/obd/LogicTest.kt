@@ -44,6 +44,16 @@ class LogicTest {
         assertTrue(plan(emptySet()).let { it.fast.isEmpty() && it.slow.isEmpty() })
     }
 
+    @Test fun `while recording, every other sensor the car has is read in rotation`() {
+        assertTrue("nothing extra when not recording", plan(setOf("01.0C")).background.isEmpty())
+        val p = plan(setOf("01.0C", "01.0F"), recording = true)
+        // On screen or core: RPM, speed, coolant, load, throttle, airflow, intake temp. The rest wait their turn.
+        assertEquals(listOf(0x2F, 0x44), p.background)
+        assertEquals(listOf(0x2F), p.next(0, 1)); assertEquals(listOf(0x44), p.next(1, 1)); assertEquals(listOf(0x2F), p.next(2, 1))
+        assertEquals(listOf(0x2F, 0x44), p.next(5, 3))
+        assertTrue(plan(setOf("01.0C")).next(3, 2).isEmpty())
+    }
+
     @Test fun `requests hold at most six sensors, and unknown lengths go alone`() {
         val b = PollPlan.batches(listOf(0x04, 0x05, 0x0C, 0x0D, 0x0F, 0x10, 0x11, 0xEE), 9)
         assertEquals(listOf(6, 1, 1), b.map { it.size })

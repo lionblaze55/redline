@@ -25,7 +25,7 @@ The status shows each step as it goes:
 5. **Listening for J1939**: if nothing answered, Redline listens for heavy-duty truck traffic.
 6. **Reading supported sensors**: the car reports which PIDs it supports.
 
-On CAN cars, a few speed-ups are then tested with real requests: talking to the engine ECU directly, asking for several PIDs per request, and the response-count shortcut. Each is only switched on if the car's answer decodes correctly, so a clone that accepts a command but returns garbage doesn't break anything.
+On CAN cars, a few speed-ups are then tested with real requests: talking to the engine ECU directly, asking for several PIDs per request, and the response-count shortcut. Older K-line and J1850 cars get the response-count shortcut too, when only one computer answers. Each is only switched on if the car's answer decodes correctly, so a clone that accepts a command but returns garbage doesn't break anything.
 
 Typical connection times are 2–5 seconds on CAN cars and 10–20 seconds on K-line cars.
 

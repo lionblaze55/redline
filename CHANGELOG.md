@@ -4,6 +4,10 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+### Changed
+- A recorded drive now holds every sensor the car has, not only the ones that were on screen. The extra sensors are read a few at a time in rotation, so the gauges you're watching barely slow down.
+- Older cars (K-line and J1850, such as a 1998 Volvo) are read faster where the adapter allows it: Redline tells the adapter not to wait for further replies when only one computer is on the bus. Whether it's in use, and the time per reading with and without it, is in the adapter log at connect.
+
 ## [0.5.6] - 2026-12-26
 
 ### Changed

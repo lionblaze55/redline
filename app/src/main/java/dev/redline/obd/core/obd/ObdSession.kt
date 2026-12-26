@@ -225,6 +225,23 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
             responseCount = r != null && ResponseParser.decodePidReplies(okMessages(r), 1, primaryEcu).containsKey(testPids[0])
             log("Response-count shortcut: ${if (responseCount) "on" else "not supported"}")
         }
+        // Older K-line and J1850 cars. After a reply the adapter keeps listening for a while in case
+        // another computer answers too, and on these slow buses that wait is most of the time a
+        // reading takes (about 0.3 s each on a 1998 Volvo). With one computer on the bus there is
+        // nothing to wait for, so tell the adapter to stop after the first reply. Both ways are timed
+        // and logged, and the shortcut is only kept if the car still answers correctly with it.
+        if (protocol.isLegacy && opts.fastResponses && ecus.size == 1 && testPids.isNotEmpty()) {
+            val pid = testPids[0]
+            fun ok(r: String?) = r != null && ResponseParser.decodePidReplies(okMessages(r), 1, primaryEcu).containsKey(pid)
+            val t0 = System.currentTimeMillis()
+            val plain = ok(tryCmd("01%02X".format(pid), requestTimeout))
+            val t1 = System.currentTimeMillis()
+            val counted = plain && ok(tryCmd("01%02X1".format(pid), requestTimeout)) && ok(tryCmd("01%02X1".format(pid), requestTimeout))
+            val t2 = System.currentTimeMillis()
+            responseCount = counted
+            log(if (counted) "Response-count shortcut: on (${(t2 - t1) / 2} ms a reading instead of ${t1 - t0} ms)"
+                else "Response-count shortcut: not supported by this adapter (${t1 - t0} ms a reading)")
+        }
         if (protocol.isCan && opts.multiPid && testPids.size >= 2) {
             val req = testPids.take(3)
             val r = tryCmd("01" + req.joinToString("") { "%02X".format(it) }, requestTimeout * 2)

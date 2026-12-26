@@ -554,11 +554,13 @@ class ObdManager(
                 answered(got.isNotEmpty())
             } else {
                 val plan = PollPlan.of(keys, sess.supported, customPids(), alertRules(), recording = recorder != null)
-                livePids = (plan.fast + plan.slow).toSet()
+                livePids = (plan.fast + plan.slow + plan.background).toSet()
                 // While quiet, one sensor is asked for as a probe. Engine speed if nothing else is wanted,
                 // so a parked car with no gauges on screen is still noticed when it starts.
                 val pids = if (quiet) listOf(plan.fast.firstOrNull() ?: plan.slow.firstOrNull() ?: 0x0C)
-                    else plan.fast + if (cycle % 8 == 0L) plan.slow else emptyList()
+                    else plan.fast + (if (cycle % 8 == 0L) plan.slow else emptyList()) +
+                        // Everything else the car has, a few per cycle, so the drive log is complete.
+                        plan.next(cycle, if (sess.multiPid) 3 else 1)
                 // Nothing to ask for (no gauges on screen): silence is expected, not a stall.
                 if (pids.isEmpty()) lastCarMs = now0
                 if (pids.isNotEmpty()) {

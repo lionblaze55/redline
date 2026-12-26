@@ -6,8 +6,8 @@ A drive starts when Redline connects to a running car and ends when the car is s
 
 ## What gets recorded
 
-- Every value shown on screen while you drive, at the rate it was polled.
-- A core set that is always kept flowing while recording, so every log is useful even if you were looking at the Diagnose tab: RPM, speed, coolant temperature, engine load and throttle position.
+- Every sensor the car has. What's on screen is read every cycle. The rest are read a few at a time in rotation, so they are all in the log without slowing the gauges you're watching: on a modern car each gets a reading every second or two, on an old K-line car every 10 to 20 seconds.
+- A core set that is always read every cycle while recording, whatever is on screen: RPM, speed, coolant temperature, engine load and throttle position.
 - Whatever your car needs for working out fuel use: its fuel-rate sensor, or airflow, or manifold pressure and intake temperature. This keeps the fuel total right whatever is on screen.
 - Calculated values (boost, economy, power...) and the trip figures.
 - GPS position, speed and altitude, if **Log GPS with every drive** is on and the location permission is granted.

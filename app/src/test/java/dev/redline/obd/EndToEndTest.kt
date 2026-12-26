@@ -72,6 +72,7 @@ class EndToEndTest {
         assertEquals(ObdProtocol.ISO_9141, info.protocol)
         assertEquals("10", info.primaryEcu)
         assertTrue(!info.multiPid)
+        assertTrue("one computer on the bus, so the adapter needn't wait for more replies", info.responseCount)
         val r = s.queryPids(listOf(0x0C))
         assertTrue(r.containsKey(0x0C))
         val dtcs = s.readDtcs()

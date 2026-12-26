@@ -7,12 +7,33 @@ import dev.redline.obd.core.obd.Pids
 
 /**
  * What one poll cycle should ask the car for: [fast] PIDs every cycle, [slow] ones (fuel level,
- * ambient temperature...) every eighth cycle, and [customs] every second cycle.
+ * ambient temperature...) every eighth cycle, [customs] every second cycle, and a few [background]
+ * ones in rotation while recording.
  *
  * Kept apart from ObdManager because it is pure: the same inputs always give the same plan, which
  * makes "why is this sensor (not) being read?" something a unit test can answer.
  */
-class PollPlan(val fast: List<Int>, val slow: List<Int>, val customs: List<CustomPid>) {
+class PollPlan(
+    val fast: List<Int>, val slow: List<Int>, val customs: List<CustomPid>,
+    /**
+     * While a drive is being recorded: every other sensor the car has, so the log holds all of them
+     * and not only what happened to be on screen. They are read a few per cycle in rotation ([next]),
+     * which costs the gauges on screen very little.
+     */
+    val background: List<Int> = emptyList(),
+) {
+    /**
+     * The background sensors to read in cycle number [cycle]: [perCycle] of them, taking turns.
+     * Cars that answer several sensors per request can afford more per cycle than an old K-line car
+     * that answers one at a time.
+     */
+    fun next(cycle: Long, perCycle: Int): List<Int> {
+        if (background.isEmpty() || perCycle <= 0) return emptyList()
+        val n = minOf(perCycle, background.size)
+        val start = ((cycle * n) % background.size).toInt()
+        return List(n) { background[(start + it) % background.size] }
+    }
+
     companion object {
         /** Read on every recorded drive whatever is on screen, so every log has the basics. */
         private val CORE = listOf(0x0C, 0x0D, 0x05, 0x04, 0x11)
@@ -30,7 +51,8 @@ class PollPlan(val fast: List<Int>, val slow: List<Int>, val customs: List<Custo
          * Two things are read even when off screen: sensors with an enabled alert in [alerts]
          * (otherwise the alert couldn't fire; CAN signals excepted, since listening for those replaces
          * polling), and, while [recording], the core set plus whatever fuel use is worked out from, so
-         * a drive's fuel figure covers the whole drive.
+         * a drive's fuel figure covers the whole drive. While recording, every remaining sensor the
+         * car supports goes in [background].
          */
         fun of(keys: Set<String>, supported: Set<Int>, customs: List<CustomPid>, alerts: List<AlertRule>, recording: Boolean): PollPlan {
             val wanted = LinkedHashSet<Int>()
@@ -57,7 +79,8 @@ class PollPlan(val fast: List<Int>, val slow: List<Int>, val customs: List<Custo
             if (0x0C in wanted && 0x10 in wanted) { wanted.remove(0x10); wanted.remove(0x0C); wanted += 0x0C; wanted += 0x10 }
             val usable = wanted.filter { it in supported }
             val slow = usable.filter { Pids.byPid[it]?.slow == true }
-            return PollPlan(usable - slow.toSet(), slow, customs.filter { it.key in all })
+            val background = if (recording) supported.filter { it in Pids.byPid && it !in wanted }.sorted() else emptyList()
+            return PollPlan(usable - slow.toSet(), slow, customs.filter { it.key in all }, background)
         }
 
         /**

@@ -35,6 +35,8 @@ Notes on the protocols Redline speaks and the real-world quirks the code works a
 
 Appending a digit to a request (`010C1`) tells the adapter how many replies to expect, so it returns as soon as they arrive instead of waiting for its timeout. That can double the poll rate on CAN. It's only used for single-PID requests with replies that fit in one CAN frame, and only after a test request at connect time decodes correctly.
 
+On K-line and J1850 cars it matters more: every request is a single PID, and the adapter's wait after each reply is most of the time a reading takes. Redline uses the shortcut there when exactly one computer answered at connect (with two, stopping after the first reply would lose the other). It times a request with and without the digit and writes both figures to the adapter log, so you can see what it gained.
+
 ## Multi-PID requests
 
 CAN ECUs accept up to six PIDs per Mode 01 request (`010C0D050B0F11`). The reply is one message with PID/data pairs, so splitting it needs each PID's data length (`Pids.LENGTHS`). PIDs with an unknown length are always requested alone. Some ECUs answer fewer PIDs than asked; Redline then lowers the batch size for the rest of the session.

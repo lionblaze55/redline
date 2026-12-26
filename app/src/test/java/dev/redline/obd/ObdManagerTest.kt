@@ -204,5 +204,14 @@ class ObdManagerTest {
         m.waitFor("01.0C")
     }
 
+    @Test fun `a recorded drive holds sensors that were never on screen`() = run(record = true) { m ->
+        m.subscribe("dash", setOf("01.0C"))
+        // Ignition timing and fuel trim aren't on screen, in the core set, or needed for fuel use.
+        withTimeout(15_000) { m.values.first { it.containsKey("01.0E") && it.containsKey("01.06") && it.containsKey("01.2F") } }
+        // And they stay: a background reading isn't dropped between its turns.
+        delay(600)
+        assertTrue(m.values.value.containsKey("01.0E"))
+    }
+
     private companion object { val TARGET = ConnectTarget.Demo(false, false) }
 }
