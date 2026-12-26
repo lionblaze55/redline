@@ -286,8 +286,12 @@ class DemoTransport(
         return p
     }
 
+    /** For tests: this many replies to "which sensors do you have" arrive cut short. */
+    @Volatile internal var shortSensorLists = 0
+
     private fun mode01(pids: List<Int>): List<Pair<Int, List<Int>>> {
         if (pids.isEmpty()) return emptyList()
+        if (pids[0] == 0x00 && shortSensorLists > 0) { shortSensorLists--; return listOf(ENGINE to listOf(0x41, 0x00, 0xBE)) }
         // K-line ECUs only answer one PID per request.
         val wanted = if (legacyKLine) pids.take(1) else pids.take(6)
         val engine = mutableListOf(0x41)

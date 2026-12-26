@@ -217,8 +217,11 @@ class ObdManager(
     @Volatile private var obdSpeedMs = 0L
     private val speedometer = SpeedometerError()
     // Which off-screen sensors get the spare room in each cycle while recording.
-    private val background = BackgroundScheduler()
+    private val background = Rotation()
     private var backgroundNow: List<Int> = emptyList()
+    // On a car that answers one sensor per request: which on-screen sensors get a turn this cycle.
+    private val onScreen = Rotation(maxInterval = 4)
+    private var onScreenNow: List<Int> = emptyList()
     // Estimated boost with one-sample airflow spikes taken out.
     private val boostEst = SpikeFilter()
 
@@ -455,7 +458,8 @@ class ObdManager(
         onUp()
         onLinkChanged(true, target.label)
 
-        recordingLabel = Triple(info.chipLabel + " · " + t.description, info.protocol.label, target)
+        recordingLabel = Triple(info.chipLabel + " · " + t.description, info.protocol.label + " · ${info.supportedPids.size} sensors" +
+            (if (info.timing.isEmpty()) "" else " · ${info.timing}"), target)
         if (s.recordSessions) startRecording()
         runCatching { sess.readVehicleInfo() }.getOrNull()?.let {
             _vehicle.value = it
@@ -511,7 +515,7 @@ class ObdManager(
         var lastVoltage = 0L
         lastTick = System.currentTimeMillis()
         lastCarMs = lastTick; stalled = false
-        background.reset()
+        background.reset(); onScreen.reset()
         // Requests in a row the car hasn't answered, and whether we've decided it has gone quiet
         // (ignition off). While quiet, only one sensor is asked for per cycle, as a probe.
         var unanswered = 0
@@ -561,7 +565,17 @@ class ObdManager(
                 livePids = (plan.fast + plan.slow + plan.background).toSet()
                 // While quiet, one sensor is asked for as a probe. Engine speed if nothing else is wanted,
                 // so a parked car with no gauges on screen is still noticed when it starts.
+                onScreenNow = emptyList()
                 val pids = if (quiet) listOf(plan.fast.firstOrNull() ?: plan.slow.firstOrNull() ?: 0x0C)
+                    else if (!sess.multiPid) {
+                        // One sensor per request, a few requests a second in all. Engine speed and airflow
+                        // every cycle; of the rest, two from the screen and one from off it, whichever are
+                        // changing most. Reading everything in turn would leave the rev counter seconds behind.
+                        val lead = plan.fast.filter { it in PollPlan.LEAD }
+                        onScreenNow = onScreen.pick(plan.fast - lead.toSet() + plan.slow, 2)
+                        backgroundNow = background.pick(plan.background, 1)
+                        lead + onScreenNow + backgroundNow
+                    }
                     else (plan.fast + if (cycle % 8 == 0L) plan.slow else emptyList()).let { front ->
                         // Everything else the car has, in whatever room the cycle has to spare, so the
                         // drive log is complete. The scheduler favours the sensors that are changing.
@@ -584,7 +598,10 @@ class ObdManager(
                             val v = runCatching { def.decode(data) }.getOrNull() ?: continue
                             out[def.key] = v
                         }
-                        for (pid in b) if (pid in backgroundNow) background.result(pid, Pids.byPid[pid]?.let { out[it.key] })
+                        for (pid in b) {
+                            val v = Pids.byPid[pid]?.let { out[it.key] }
+                            if (pid in backgroundNow) background.result(pid, v) else if (pid in onScreenNow) onScreen.result(pid, v)
+                        }
                         if (out.isNotEmpty()) publish(out, time)
                         // With many sensors on a slow K-line car one cycle takes many seconds. Keep the trip
                         // totals ticking inside it, or distance and fuel would come out short.

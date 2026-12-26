@@ -51,8 +51,8 @@ class LogicTest {
     }
 
     @Test fun `spare room in a cycle goes to background sensors`() {
-        assertEquals("one at a time: one extra per three on screen", 1, PollPlan.backgroundBudget(5, 1))
-        assertEquals(2, PollPlan.backgroundBudget(6, 1))
+        assertEquals("one at a time: one a cycle", 1, PollPlan.backgroundBudget(5, 1))
+        assertEquals(1, PollPlan.backgroundBudget(6, 1))
         assertEquals(1, PollPlan.backgroundBudget(1, 1))
         assertEquals("five on screen leaves one free seat, so add a request", 7, PollPlan.backgroundBudget(5, 6))
         assertEquals("three free seats cost nothing", 3, PollPlan.backgroundBudget(3, 6))
@@ -60,7 +60,7 @@ class LogicTest {
     }
 
     @Test fun `background sensors that change are read more often than ones that don't`() {
-        val s = dev.redline.obd.core.BackgroundScheduler()
+        val s = dev.redline.obd.core.Rotation()
         val pids = listOf(0x06, 0x0E, 0x2F, 0x31) // trim and timing move; fuel level and distance don't
         val reads = HashMap<Int, Int>()
         var n = 0
@@ -78,7 +78,7 @@ class LogicTest {
         repeat(40) { for (pid in s.pick(pids, 1)) { reads[pid] = reads[pid]!! + 1; s.result(pid, (n++).toDouble()) } }
         assertTrue(reads[0x2F]!! - before >= 8)
         // One that never answers doesn't hold up the rest.
-        val t = dev.redline.obd.core.BackgroundScheduler()
+        val t = dev.redline.obd.core.Rotation()
         val got = (1..40).flatMap { t.pick(listOf(1, 2), 1).onEach { p -> t.result(p, if (p == 1) null else it.toDouble()) } }
         assertTrue(got.count { it == 2 } > 25)
     }

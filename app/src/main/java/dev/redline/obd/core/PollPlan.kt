@@ -17,7 +17,7 @@ class PollPlan(
     val fast: List<Int>, val slow: List<Int>, val customs: List<CustomPid>,
     /**
      * While a drive is being recorded: every other sensor the car has, so the log holds all of them
-     * and not only what happened to be on screen. [BackgroundScheduler] decides which of them get
+     * and not only what happened to be on screen. [Rotation] decides which of them get
      * the spare room in each cycle.
      */
     val background: List<Int> = emptyList(),
@@ -72,14 +72,20 @@ class PollPlan(
         }
 
         /**
+         * Engine speed and airflow. On a car that answers one sensor per request these two are read
+         * every cycle and everything else takes turns, see [Rotation].
+         */
+        val LEAD = listOf(0x0C, 0x10)
+
+        /**
          * How many background sensors one cycle can carry when [foreground] sensors are already in it.
          * A car that answers several sensors per request ([maxBatch] > 1) has free seats in its last
          * request, which cost nothing, and gets at least a few more. A car that answers one at a time
-         * gets one extra for every three on screen, so the gauges slow by about a third at most.
+         * gets one a cycle.
          */
         fun backgroundBudget(foreground: Int, maxBatch: Int): Int =
             if (maxBatch > 1) ((maxBatch - foreground % maxBatch) % maxBatch).let { free -> if (free >= 2) free else free + maxBatch }
-            else maxOf(1, foreground / 3)
+            else 1
 
         /**
          * Split [pids] into requests of up to [max] (at most six, the CAN limit). PIDs whose reply
@@ -93,17 +99,21 @@ class PollPlan(
 }
 
 /**
- * Shares the spare room in each poll cycle among the sensors nobody is looking at, giving more of
- * it to the ones that are actually changing.
+ * Decides whose turn it is when there isn't time to read every sensor in every cycle, giving more
+ * turns to the sensors that are actually changing.
  *
- * Every background sensor starts equal. Each time one is read, its turn comes round sooner if the
- * value moved (fuel trim, timing, oxygen sensors while driving) and later if it didn't (fuel level,
- * distance since codes were cleared, barometric pressure), up to [maxInterval] times less often. So
- * the log gets every sensor, and the fast-moving ones at the best rate the car allows, without
- * anyone having to say which is which. It adapts as conditions change: coolant temperature is busy
- * during warm-up and quiet afterwards.
+ * Every sensor starts equal. Each time one is read, its turn comes round sooner if the value moved
+ * (throttle, fuel trim, timing, oxygen sensors while driving) and later if it didn't (coolant once
+ * warm, fuel level, barometric pressure), up to [maxInterval] times less often. Nobody has to say
+ * which is which, and it adapts as conditions change: coolant temperature is busy during warm-up
+ * and quiet afterwards.
+ *
+ * Used twice. While recording, for the sensors nobody is looking at, so the log gets all of them.
+ * And on older cars that answer one sensor per request (about three readings a second in total),
+ * for the gauges on screen too: engine speed and airflow are read every cycle and the rest take
+ * turns, so a steady coolant gauge doesn't hold up the rev counter.
  */
-class BackgroundScheduler(private val maxInterval: Int = 8) {
+class Rotation(private val maxInterval: Int = 8) {
     private var turn = 0L
     private val due = HashMap<Int, Long>()
     private val interval = HashMap<Int, Int>()

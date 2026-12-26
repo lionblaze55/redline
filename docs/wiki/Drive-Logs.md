@@ -6,7 +6,7 @@ A drive starts when Redline connects to a running car and ends when the car is s
 
 ## What gets recorded
 
-- Every sensor the car has. What's on screen is read every cycle. The rest share whatever room each cycle has to spare, and Redline gives more of that room to the sensors that are changing (fuel trim, timing, oxygen sensors) than to the ones that aren't (fuel level, distance counters). On a modern car every sensor gets a reading every second or two; on an old K-line car the busy ones every few seconds and the quiet ones every 20 to 30.
+- Every sensor the car has. On a modern car what's on screen is read every cycle; on an older car that answers one sensor at a time, engine speed and airflow are read every cycle and the other gauges take turns, the changing ones first. The rest share whatever room each cycle has to spare, and Redline gives more of that room to the sensors that are changing (fuel trim, timing, oxygen sensors) than to the ones that aren't (fuel level, distance counters). On a modern car every sensor gets a reading every second or two; on an old K-line car the busy ones every few seconds and the quiet ones every 20 to 30.
 - A core set that is always read every cycle while recording, whatever is on screen: RPM, speed, coolant temperature, engine load and throttle position.
 - Whatever your car needs for working out fuel use: its fuel-rate sensor, or airflow, or manifold pressure and intake temperature. This keeps the fuel total right whatever is on screen.
 - Calculated values (boost, economy, power...) and the trip figures.

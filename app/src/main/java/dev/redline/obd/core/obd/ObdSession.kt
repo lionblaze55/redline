@@ -43,6 +43,8 @@ data class AdapterInfo(
     val multiPid: Boolean,
     val responseCount: Boolean,
     val voltage: Double?,
+    /** How long one reading took at connect and which speed-up is in use. Written into drive logs. */
+    val timing: String = "",
 ) {
     /** Clones almost always claim v1.5 or v2.1; genuine ELM327 silicon stopped at v1.4/2.x with different @1 text. */
     val likelyClone: Boolean
@@ -187,7 +189,15 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
 
         // Re-parse the probe now we know the header layout.
         val firstMsgs = (ResponseParser.parse(probe, protocol, headers) as? ParseResult.Ok)?.messages.orEmpty()
-        val perEcu = ResponseParser.decodeSupported(firstMsgs, 0x00).toMutableMap()
+        var perEcu = ResponseParser.decodeSupported(firstMsgs, 0x00)
+        // The first reply after a bus wake-up sometimes arrives cut short: enough to show the car is
+        // there, not enough to hold its sensor list. Ask again before believing a car has no sensors.
+        var again = 0
+        while (perEcu.values.all { it.isEmpty() } && again++ < 3) {
+            log("The car's sensor list came back incomplete; asking again")
+            delay(300)
+            perEcu = ResponseParser.decodeSupported(okMessages(tryCmd("0100", requestTimeout * 2) ?: continue), 0x00)
+        }
         primaryEcu = perEcu.maxByOrNull { it.value.size }?.key
         val ecus = perEcu.keys.toList()
         log("ECUs: ${ecus.joinToString()} (primary $primaryEcu)")
@@ -204,6 +214,15 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
             base += 0x20
         }
         supported = all.filter { it % 0x20 != 0 }.toSet()
+        if (supported.isEmpty()) {
+            // Still no list. Ask for the common sensors one by one and keep the ones that answer.
+            progress("Finding sensors one by one")
+            log("No sensor list from the car; trying the common sensors one at a time")
+            if (primaryEcu == null) primaryEcu = firstMsgs.firstOrNull()?.ecu
+            supported = COMMON_PIDS.filter { pid ->
+                tryCmd("01%02X".format(pid), requestTimeout)?.let { ResponseParser.decodePidReplies(okMessages(it), 1, primaryEcu).containsKey(pid) } == true
+            }.toSet()
+        }
         log("Supported PIDs: ${supported.sorted().joinToString(" ") { "%02X".format(it) }}")
 
         // The speed-ups below only work on 11-bit CAN, and each is verified rather than assumed: plenty
@@ -220,6 +239,7 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
             }
         }
         val testPids = listOf(0x0C, 0x0D, 0x05, 0x04, 0x11, 0x0B, 0x0F, 0x10).filter { it in supported }
+        var timing = ""
         if (protocol.isCan && opts.fastResponses && physicalHeader != null && testPids.isNotEmpty()) {
             val r = tryCmd("01%02X1".format(testPids[0]), requestTimeout)
             responseCount = r != null && ResponseParser.decodePidReplies(okMessages(r), 1, primaryEcu).containsKey(testPids[0])
@@ -239,6 +259,8 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
             val counted = plain && ok(tryCmd("01%02X1".format(pid), requestTimeout)) && ok(tryCmd("01%02X1".format(pid), requestTimeout))
             val t2 = System.currentTimeMillis()
             responseCount = counted
+            timing = if (counted) "${(t2 - t1) / 2} ms a reading with the response-count shortcut (${t1 - t0} ms without)"
+                else "${t1 - t0} ms a reading, no response-count shortcut"
             log(if (counted) "Response-count shortcut: on (${(t2 - t1) / 2} ms a reading instead of ${t1 - t0} ms)"
                 else "Response-count shortcut: not supported by this adapter (${t1 - t0} ms a reading)")
             // Without the shortcut, the next best thing is to let the adapter shorten its own wait as
@@ -248,7 +270,7 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
                 val t3 = System.currentTimeMillis()
                 val fine = (1..3).all { ok(tryCmd("01%02X".format(pid), requestTimeout)) }
                 val each = (System.currentTimeMillis() - t3) / 3
-                if (fine) log("Aggressive adaptive timing: on ($each ms a reading)")
+                if (fine) { log("Aggressive adaptive timing: on ($each ms a reading)"); timing += ", $each ms with ATAT2" }
                 else { tryCmd("ATAT1"); log("Aggressive adaptive timing: this car needs the normal wait") }
             }
         }
@@ -261,7 +283,12 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
             log("Multi-PID requests: ${if (multiPid) "on (max $maxBatch)" else "off"}")
         }
 
-        return AdapterInfo(version, description, stn, protocol, ecus, primaryEcu, supported, multiPid, responseCount, voltage)
+        return AdapterInfo(version, description, stn, protocol, ecus, primaryEcu, supported, multiPid, responseCount, voltage, timing)
+    }
+
+    private companion object {
+        /** What nearly every engine reports, for a car that won't say which sensors it has. */
+        val COMMON_PIDS = listOf(0x04, 0x05, 0x06, 0x07, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x14, 0x15, 0x2F, 0x33, 0x42, 0x46)
     }
 
     /** Ask for PID 0100 (supported PIDs 01-20) and return the raw reply only if a valid 41 00 came back. */
