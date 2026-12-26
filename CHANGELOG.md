@@ -4,13 +4,11 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
-### Added
-- Battery voltage correction per car (More › Vehicles). Adapters read low by an amount that depends on the car; enter the difference from a multimeter reading and the gauge, logs and alerts use the corrected figure.
-
 ### Changed
 - When the car is switched off but the adapter stays connected, the status at the top reads "Car is off" and the recording dot goes out straight away, so it's clear the drive has ended.
 
 ### Fixed
+- Boost and estimated boost assumed sea-level air pressure on cars that don't report it, which reads low at altitude (about 0.5 psi at 300 m, 2.3 psi at 1,500 m). The phone's barometer or GPS altitude is used instead.
 - Estimated boost lagged by several seconds on older cars that answer slowly, and could miss a short burst of boost entirely.
 
 ## [0.5.5] - 2026-12-26

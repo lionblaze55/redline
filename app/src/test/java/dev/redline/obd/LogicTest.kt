@@ -84,6 +84,12 @@ class LogicTest {
         assertEquals(-65.0, f.add(3, 4_500) { -65.0 }, 0.0)
     }
 
+    @Test fun `outside air pressure follows altitude`() {
+        assertEquals(101.3, dev.redline.obd.core.perf.SpeedDensity.airPressureKpa(0.0), 0.1)
+        assertEquals(97.9, dev.redline.obd.core.perf.SpeedDensity.airPressureKpa(290.0), 0.2) // about 950 ft
+        assertEquals(84.6, dev.redline.obd.core.perf.SpeedDensity.airPressureKpa(1500.0), 0.3)
+    }
+
     @Test fun `airflow is read straight after engine speed`() {
         val p = plan(setOf("01.10", "01.11", "01.0C", "01.0D", "calc.boostest"))
         assertEquals(p.fast.indexOf(0x0C) + 1, p.fast.indexOf(0x10))

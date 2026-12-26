@@ -113,7 +113,6 @@ private fun ProfileDialog(
     var name by remember { mutableStateOf(p.name) }
     var turbo by remember { mutableStateOf(p.turbo) }
     var vin by remember { mutableStateOf(p.vin) }
-    var volts by remember { mutableStateOf(if (p.voltageOffset == 0.0) "" else String.format(Locale.US, "%.2f", p.voltageOffset)) }
     // Cars chosen from the list already have sensible figures, so those start folded away.
     var details by remember { mutableStateOf(p.spec.isBlank()) }
     var fuel by remember { mutableStateOf(p.fuelType) }
@@ -159,10 +158,6 @@ private fun ProfileDialog(
                     num("Drag Cd·A (m²)", cda, { cda = it }, Modifier.weight(1f))
                     num("Rolling resist.", crr, { crr = it }, Modifier.weight(1f))
                 }
-                OutlinedTextField(volts, { volts = it }, Modifier.fillMaxWidth(), label = { Text("Battery voltage correction (V)") }, singleLine = true,
-                    placeholder = { Text("0") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                Text("Adapters often read low. Measure the battery with a multimeter and enter the reading minus what Redline shows, e.g. 13.8 − 12.8 = 1.0.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("Weight should include driver and fuel. VE is only used when the car has no MAF sensor; 80–85 % suits most engines. " +
                     "Drag area and rolling resistance feed the dyno and expected fuel use: a typical saloon is about 0.65 m² and 0.012–0.015.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -178,7 +173,6 @@ private fun ProfileDialog(
             TextButton(onClick = {
                 onSave(p.copy(
                     name = name.ifBlank { "My car" }, fuelType = fuel, turbo = turbo, vin = vin,
-                    voltageOffset = volts.replace(',', '.').toDoubleOrNull()?.takeIf { it in -3.0..3.0 } ?: 0.0,
                     displacementL = disp.toDoubleOrNull() ?: p.displacementL,
                     volumetricEfficiency = (ve.toDoubleOrNull() ?: 85.0) / 100,
                     tankL = tank.toDoubleOrNull() ?: p.tankL, weightKg = weight.toDoubleOrNull() ?: p.weightKg,

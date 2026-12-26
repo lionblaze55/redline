@@ -198,6 +198,9 @@ object Dyno {
  * treat the result as an estimate. Turbocharged cars are handled naturally because MAP rises.
  */
 object SpeedDensity {
+    /** Outside air pressure in kPa at [altitudeM] above sea level, for a standard atmosphere. */
+    fun airPressureKpa(altitudeM: Double): Double = 101.325 * Math.pow(1 - altitudeM.coerceIn(-500.0, 9000.0) / 44330.77, 5.2553)
+
     /**
      * [mafGs] run backwards: the manifold pressure (kPa) that would give [mafGs] of airflow. Used to
      * estimate boost on turbo cars with an airflow sensor but no pressure sensor. It assumes the

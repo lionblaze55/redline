@@ -8,7 +8,7 @@ All calculations happen in metric units and are converted for display.
 
 `calc.boost` = intake manifold pressure (PID 0B) − barometric pressure (PID 33).
 
-If the car doesn't report barometric pressure, 101.3 kPa (sea level) is used. Negative values are vacuum. On J1939 trucks, boost comes straight from the IC1 message.
+If the car doesn't report barometric pressure, Redline works it out from the phone's barometer, or failing that GPS altitude; with neither, 101.3 kPa (sea level) is used. Negative values are vacuum. On J1939 trucks, boost comes straight from the IC1 message.
 
 ### Estimated boost
 

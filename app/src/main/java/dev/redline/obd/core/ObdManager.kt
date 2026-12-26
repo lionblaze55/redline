@@ -448,7 +448,7 @@ class ObdManager(
         val info = sess.initialize(opts) { step -> _state.value = ConnState.Connecting(target, step, reconnecting) }
         session = sess
         _state.value = ConnState.Connected(target, info, t.description)
-        info.voltage?.let { publish(mapOf(Calculated.VOLTAGE.key to it + profile().voltageOffset)) }
+        info.voltage?.let { publish(mapOf(Calculated.VOLTAGE.key to it)) }
         onUp()
         onLinkChanged(true, target.label)
 
@@ -595,8 +595,7 @@ class ObdManager(
                 if (!quiet) dropUnpolled(livePids)
             }
             if (!sess.isJ1939 && (now0 - lastVoltage > 4_000 || (Calculated.VOLTAGE.key in keys && now0 - lastVoltage > 1_500))) {
-                // The adapter measures at the OBD port and usually reads low; each car has its own correction.
-                sess.readVoltage()?.let { publish(mapOf(Calculated.VOLTAGE.key to it + profile().voltageOffset)) }
+                sess.readVoltage()?.let { publish(mapOf(Calculated.VOLTAGE.key to it)) }
                 lastVoltage = now0
             }
             derive()
@@ -747,14 +746,18 @@ class ObdManager(
         lastTick = now
         val out = HashMap<String, Double>()
 
-        v["01.0B"]?.let { map -> out[Calculated.BOOST.key] = map - (v["01.33"] ?: 101.3) }
+        // Boost is measured against the air outside. Many cars (the S70 among them) don't report
+        // barometric pressure, so fall back on the phone's barometer, then GPS altitude, then sea level.
+        // At 1,500 m the difference from sea level is 2.3 psi, which would otherwise show as missing boost.
+        val outside = v["01.33"] ?: (baroRaw.takeIf { !it.isNaN() } ?: v[Calculated.GPS_ALT.key])?.let { SpeedDensity.airPressureKpa(it) } ?: 101.3
+        v["01.0B"]?.let { map -> out[Calculated.BOOST.key] = map - outside }
         // No manifold pressure sensor: turn airflow back into the pressure that would produce it
         // (speed-density run backwards).
         if (v["01.0B"] == null && (p.turbo || subscriptions.values.any { Calculated.BOOST_EST.key in it })) {
             val air = v["01.10"]; val rpm = v["01.0C"]
             if (air != null && rpm != null && rpm > 400 && p.displacementL > 0) {
                 // The filter drops the one-sample burst a snapped-open throttle gives; see SpikeFilter.
-                val mid = boostEst.add(air to rpm, now) { SpeedDensity.mapKpa(air, rpm, v["01.0F"] ?: 25.0, p) - (v["01.33"] ?: 101.3) }
+                val mid = boostEst.add(air to rpm, now) { SpeedDensity.mapKpa(air, rpm, v["01.0F"] ?: 25.0, p) - outside }
                 // Without a turbo the manifold can't go above outside air pressure.
                 out[Calculated.BOOST_EST.key] = if (p.turbo) mid else mid.coerceAtMost(0.0)
             } else boostEst.clear()
