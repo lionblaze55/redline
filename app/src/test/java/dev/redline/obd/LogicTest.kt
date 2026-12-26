@@ -64,16 +64,29 @@ class LogicTest {
 
     @Test fun `the spike filter drops one wild reading and ignores repeats`() {
         val f = SpikeFilter()
-        assertEquals(-60.0, f.add(1) { -60.0 }, 0.0)
-        assertEquals("with two readings, the later one", -58.0, f.add(2) { -58.0 }, 0.0)
-        assertEquals("one spike doesn't show", -58.0, f.add(3) { 77.0 }, 0.0)
+        assertEquals(-60.0, f.add(1, 1_000) { -60.0 }, 0.0)
+        assertEquals("with two readings, the later one", -58.0, f.add(2, 1_200) { -58.0 }, 0.0)
+        assertEquals("one spike doesn't show", -58.0, f.add(3, 1_400) { 77.0 }, 0.0)
         var ran = false
-        assertEquals(-58.0, f.add(3) { ran = true; 99.0 }, 0.0)
+        assertEquals(-58.0, f.add(3, 1_500) { ran = true; 99.0 }, 0.0)
         assertFalse("the same readings again aren't a new sample", ran)
         // A real change gets through once it has lasted two readings.
-        assertEquals(77.0, f.add(4) { 80.0 }, 0.0)
+        assertEquals(77.0, f.add(4, 1_600) { 80.0 }, 0.0)
         f.clear()
-        assertEquals(5.0, f.add(4) { 5.0 }, 0.0)
+        assertEquals(5.0, f.add(4, 1_700) { 5.0 }, 0.0)
+    }
+
+    @Test fun `on a slow car the spike filter passes readings straight through`() {
+        // K-line: one reading every second or two. Holding back for a median would show boost from seconds ago.
+        val f = SpikeFilter()
+        assertEquals(-70.0, f.add(1, 1_000) { -70.0 }, 0.0)
+        assertEquals(20.0, f.add(2, 2_800) { 20.0 }, 0.0)
+        assertEquals(-65.0, f.add(3, 4_500) { -65.0 }, 0.0)
+    }
+
+    @Test fun `airflow is read straight after engine speed`() {
+        val p = plan(setOf("01.10", "01.11", "01.0C", "01.0D", "calc.boostest"))
+        assertEquals(p.fast.indexOf(0x0C) + 1, p.fast.indexOf(0x10))
     }
 
     @Test fun `live terrain counts a climb, and carries it over when the altitude source changes`() {

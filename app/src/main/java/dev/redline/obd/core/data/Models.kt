@@ -127,6 +127,12 @@ data class VehicleProfile(
     val fuelBaseline: String = "",
     /** Turbocharged or supercharged. Decides whether boost belongs on the Auto dashboard. */
     val turbo: Boolean = false,
+    /**
+     * Added to the battery voltage the adapter reports, in volts. Adapters measure at the OBD port
+     * through the car's wiring and their own protection diode, and read anything from a few tenths
+     * to a volt low; how much depends on the car, so it is set per vehicle from a multimeter reading.
+     */
+    val voltageOffset: Double = 0.0,
     /** Filled in when the car was chosen in the vehicle picker; 0 / empty for hand-made profiles. */
     val year: Int = 0,
     /** What was picked, for display: "2.3 L 5-cyl turbo · Manual 5-spd". */

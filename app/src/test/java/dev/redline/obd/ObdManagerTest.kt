@@ -177,7 +177,8 @@ class ObdManagerTest {
         // A long one ends it, at the moment the car went quiet, with nothing recorded after that.
         car.ignitionOn = false
         val offAt = System.currentTimeMillis()
-        withTimeout(15_000) { m.recording.first { !it } }
+        withTimeout(15_000) { m.recording.first { !it } } // paused as soon as the car goes quiet
+        withTimeout(15_000) { while (m.recordingId != null) delay(50) } // and saved once it stays quiet
         val saved = m.sessions.list().single { it.id == first }
         assertTrue("ends at switch-off: ${saved.durationS} s", saved.start + saved.durationS * 1000 <= offAt + 6_000)
         assertEquals(null, m.recordingId)

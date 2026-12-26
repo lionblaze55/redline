@@ -252,24 +252,32 @@ class SpeedometerError(private val minKmh: Double = 30.0) {
  * Used for estimated boost. When the throttle snaps open the airflow sensor sees the manifold
  * filling up, a burst of air that never reaches the cylinders, and airflow and RPM are read a
  * moment apart. Either gives one wild figure: +11 psi was logged on an engine with no turbo.
+ *
+ * That only works when readings come quickly. On an old K-line car each sensor is read once every
+ * second or two, so "the last three" would span several seconds: the gauge would show where boost
+ * was a while ago and miss short events altogether. When readings are more than [maxGapMs] apart
+ * the filter steps aside and passes each one straight through.
  */
-class SpikeFilter {
+class SpikeFilter(private val maxGapMs: Long = 700) {
     private val recent = ArrayDeque<Double>()
     private var lastInputs: Any? = null
+    private var lastMs = 0L
 
     /**
      * Add a reading and return the filtered value. [inputs] identifies the raw readings [value] is
      * worked out from: the caller may run several times between new readings, and repeats mustn't
      * fill the window with copies of one sample.
      */
-    fun add(inputs: Any, value: () -> Double): Double {
+    fun add(inputs: Any, nowMs: Long, value: () -> Double): Double {
         if (inputs != lastInputs) {
             lastInputs = inputs
+            if (nowMs - lastMs > maxGapMs) recent.clear()
+            lastMs = nowMs
             recent.addLast(value())
             if (recent.size > 3) recent.removeFirst()
         }
         return recent.sorted()[recent.size / 2]
     }
 
-    fun clear() { recent.clear(); lastInputs = null }
+    fun clear() { recent.clear(); lastInputs = null; lastMs = 0 }
 }

@@ -301,7 +301,7 @@ class Store(private val context: Context) {
             put("ve", p.volumetricEfficiency); put("tank", p.tankL); put("weight", p.weightKg); put("cda", p.cdA)
             put("crr", p.rollingResistance); put("vin", p.vin)
             put("fuelFactor", p.fuelModelFactor); put("fuelBaseline", p.fuelBaseline)
-            put("turbo", p.turbo); put("year", p.year); put("spec", p.spec)
+            put("turbo", p.turbo); put("year", p.year); put("spec", p.spec); put("voltageOffset", p.voltageOffset)
         })
         prefs.edit { putString("profiles", arr.toString()) }
         // A deleted vehicle takes its dashboard with it; a changed one (turbo ticked) may change Auto.
@@ -332,6 +332,7 @@ class Store(private val context: Context) {
                         cdA = o.optDouble("cda", 0.65), rollingResistance = o.optDouble("crr", 0.015), vin = o.optString("vin"),
                         fuelModelFactor = o.optDouble("fuelFactor", 1.0), fuelBaseline = o.optString("fuelBaseline"),
                         turbo = o.optBoolean("turbo"), year = o.optInt("year"), spec = o.optString("spec"),
+                        voltageOffset = o.optDouble("voltageOffset", 0.0),
                     )
                 }
             }.getOrNull()

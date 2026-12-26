@@ -146,7 +146,16 @@ class ObdManager(
     val log: StateFlow<List<LogLine>> = _log.asStateFlow()
 
     private val _recording = MutableStateFlow(false)
+    /** True while a drive is actually being written: not while paused because the car is off. */
     val recording: StateFlow<Boolean> = _recording.asStateFlow()
+
+    private val _carOff = MutableStateFlow(false)
+    /**
+     * True while the adapter is connected but the car isn't answering, which with the adapter still
+     * powered means the ignition is off. The status bar says so, so it's clear the drive has stopped
+     * even though the connection is still up.
+     */
+    val carOff: StateFlow<Boolean> = _carOff.asStateFlow()
 
     private val _vehicle = MutableStateFlow<VehicleInfo?>(null)
     val vehicle: StateFlow<VehicleInfo?> = _vehicle.asStateFlow()
@@ -369,6 +378,7 @@ class ObdManager(
     private fun cleanup() {
         finishRecording()
         recordingLabel = null
+        _carOff.value = false
         runCatching { transport?.close() }
         transport = null
         session = null
@@ -438,7 +448,7 @@ class ObdManager(
         val info = sess.initialize(opts) { step -> _state.value = ConnState.Connecting(target, step, reconnecting) }
         session = sess
         _state.value = ConnState.Connected(target, info, t.description)
-        info.voltage?.let { publish(mapOf(Calculated.VOLTAGE.key to it)) }
+        info.voltage?.let { publish(mapOf(Calculated.VOLTAGE.key to it + profile().voltageOffset)) }
         onUp()
         onLinkChanged(true, target.label)
 
@@ -508,14 +518,16 @@ class ObdManager(
                 unanswered = 0
                 if (quiet) {
                     quiet = false
+                    _carOff.value = false
                     log("The car is answering again")
                     // Back within the grace period: same drive. After it: the last one was saved, start another.
-                    if (recorder != null) carOffSince = 0
+                    if (recorder != null) { carOffSince = 0; _recording.value = true }
                     else if (settings().recordSessions) { startRecording(); log("Recording a new drive") }
                 }
             } else if (++unanswered >= 3 && !quiet) {
                 quiet = true
-                if (recorder != null) carOffSince = System.currentTimeMillis()
+                _carOff.value = true
+                if (recorder != null) { carOffSince = System.currentTimeMillis(); _recording.value = false }
                 stalled = true // already cleared and logged here; the watchdog needn't say it again
                 carWentQuiet()
             }
@@ -583,7 +595,8 @@ class ObdManager(
                 if (!quiet) dropUnpolled(livePids)
             }
             if (!sess.isJ1939 && (now0 - lastVoltage > 4_000 || (Calculated.VOLTAGE.key in keys && now0 - lastVoltage > 1_500))) {
-                sess.readVoltage()?.let { publish(mapOf(Calculated.VOLTAGE.key to it)) }
+                // The adapter measures at the OBD port and usually reads low; each car has its own correction.
+                sess.readVoltage()?.let { publish(mapOf(Calculated.VOLTAGE.key to it + profile().voltageOffset)) }
                 lastVoltage = now0
             }
             derive()
@@ -741,7 +754,7 @@ class ObdManager(
             val air = v["01.10"]; val rpm = v["01.0C"]
             if (air != null && rpm != null && rpm > 400 && p.displacementL > 0) {
                 // The filter drops the one-sample burst a snapped-open throttle gives; see SpikeFilter.
-                val mid = boostEst.add(air to rpm) { SpeedDensity.mapKpa(air, rpm, v["01.0F"] ?: 25.0, p) - (v["01.33"] ?: 101.3) }
+                val mid = boostEst.add(air to rpm, now) { SpeedDensity.mapKpa(air, rpm, v["01.0F"] ?: 25.0, p) - (v["01.33"] ?: 101.3) }
                 // Without a turbo the manifold can't go above outside air pressure.
                 out[Calculated.BOOST_EST.key] = if (p.turbo) mid else mid.coerceAtMost(0.0)
             } else boostEst.clear()

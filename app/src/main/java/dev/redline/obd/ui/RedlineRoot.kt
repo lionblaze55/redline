@@ -152,6 +152,7 @@ private fun TopBar(app: RedlineApp, state: ConnState, onConnectClick: () -> Unit
     val g = LocalGauge.current
     val values by app.obd.values.collectAsState()
     val recording by app.obd.recording.collectAsState()
+    val carOff by app.obd.carOff.collectAsState()
     Row(
         Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -161,8 +162,10 @@ private fun TopBar(app: RedlineApp, state: ConnState, onConnectClick: () -> Unit
         val (dot, text) = when (state) {
             is ConnState.Disconnected -> g.muted to "Connect"
             is ConnState.Connecting -> g.warn to state.step
-            is ConnState.Connected -> g.good to buildString {
-                append(state.target.label)
+            is ConnState.Connected -> (if (carOff) g.warn else g.good) to buildString {
+                // Still connected to the adapter, but the car has stopped answering: say so, so it's
+                // clear the drive has ended even though the link is up.
+                append(if (carOff) "Car is off" else state.target.label)
                 values[Calculated.VOLTAGE.key]?.let { append(String.format(Locale.US, " · %.1f V", it)) }
             }
             is ConnState.Failed -> g.alarm to "Not connected"

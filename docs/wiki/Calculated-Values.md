@@ -14,7 +14,7 @@ If the car doesn't report barometric pressure, 101.3 kPa (sea level) is used. Ne
 
 `calc.boostest` is for turbo cars that measure airflow but have no manifold pressure sensor, which is common on 1990s cars. Redline works the pressure out backwards from airflow, RPM, intake temperature, and the engine size and VE in the vehicle profile. Treat it as a rough guide: within 10–20% on boost, and too low at idle, where the engine breathes less efficiently than the calculation assumes. The Auto dashboard uses it when the car is marked as turbocharged and doesn't report manifold pressure.
 
-When the throttle snaps open, the airflow sensor briefly sees the air that fills the manifold, which would show as a burst of boost that isn't there. The figure shown is the middle of the last three readings, which drops those. On a car not marked as turbocharged it never goes above zero.
+When the throttle snaps open, the airflow sensor briefly sees the air that fills the manifold, which would show as a burst of boost that isn't there. The figure shown is the middle of the last three readings, which drops those. On older cars that answer slowly (one reading of each sensor every second or two) that would make the gauge lag by several seconds, so there each reading is shown as it arrives, and airflow is read straight after engine speed so the two describe the same moment. On a car not marked as turbocharged it never goes above zero.
 
 ## Air/fuel ratio
 

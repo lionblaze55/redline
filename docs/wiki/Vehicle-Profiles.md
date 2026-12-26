@@ -39,6 +39,7 @@ If a car gets linked to the wrong VIN, open it under More › Vehicles and tap *
 | **Name** | My car | Shown in the profile list, the Tasker broadcast and HTTP uploads |
 | **Fuel** | Gasoline | Air/fuel ratio and fuel flow. Gasoline (stoich 14.7), Diesel (14.5) or E85 (9.8) |
 | **Turbo or supercharged** | Off | Whether boost goes on the [Auto dashboard](Dashboards.md#the-auto-dashboard), and whether [boost is estimated](Calculated-Values.md#estimated-boost) when the car has no pressure sensor |
+| **Battery voltage correction** | 0 V | Added to the voltage the adapter reports. Adapters measure at the diagnostic port and read low, by a few tenths of a volt to a full volt depending on the car. Measure across the battery with a multimeter while Redline is showing a reading, and enter the multimeter figure minus Redline's. |
 | **Engine (L)** | 2.0 | Estimating airflow on cars without a MAF sensor, and through it fuel flow, economy, range and power |
 | **VE %** (volumetric efficiency) | 85 | The same airflow estimate. Only used when the car has no MAF sensor |
 | **Tank (L)** | 60 | [Range](Calculated-Values.md#range) on the remaining fuel |

@@ -51,6 +51,10 @@ class PollPlan(val fast: List<Int>, val slow: List<Int>, val customs: List<Custo
                 }
             }
             if (recording) { wanted += CORE; needFuel() }
+            // Airflow is asked for straight after RPM. Boost, power and fuel are worked out from the two
+            // together, and on a slow K-line car readings taken half a second apart don't describe the
+            // same moment when the revs are changing.
+            if (0x0C in wanted && 0x10 in wanted) { wanted.remove(0x10); wanted.remove(0x0C); wanted += 0x0C; wanted += 0x10 }
             val usable = wanted.filter { it in supported }
             val slow = usable.filter { Pids.byPid[it]?.slow == true }
             return PollPlan(usable - slow.toSet(), slow, customs.filter { it.key in all })
