@@ -4,6 +4,8 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## [0.5.5] - 2026-12-26
+
 ### Added
 - Redline now works out which of your cars is connected. A car it hasn't seen before gets a one-time "Which car is this?" question. After that, cars that report a VIN are recognised by it, and older cars that don't are recognised by which sensors they have.
 
