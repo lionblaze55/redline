@@ -4,6 +4,8 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## [0.5.8] - 2026-12-26
+
 ### Changed
 - Older cars that answer one sensor per request (K-line and J1850) give only three or four readings a second, so the gauges no longer all wait for each other. Engine speed and airflow are read every cycle; the other sensors take turns, and the ones whose values are moving go first. The rev counter updates roughly twice as often as before.
 - An exported drive log now says how many sensors the car reported and how long one reading took at connect.
