@@ -4,6 +4,8 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## [0.5.6] - 2026-12-26
+
 ### Changed
 - When the car is switched off but the adapter stays connected, the status at the top reads "Car is off" and the recording dot goes out straight away, so it's clear the drive has ended.
 
