@@ -5,9 +5,9 @@ Drives are recorded automatically while **Record every drive** is on (More › S
 A drive starts when Redline connects to a running car and ends when the car is switched off or you disconnect. If the adapter stays powered with the ignition off, Redline stays connected. When the car stops answering, its last speed decides what that means:
 
 - **Standing still:** the car was switched off. Recording pauses at once, the status at the top reads **Car is off** and the red recording dot goes out. After 30 seconds the drive is saved, ending at switch-off. Start the car again and a new drive begins. A shorter silence, such as a stall and restart, carries on in the same drive.
-- **Moving:** the signal was lost. The status reads **Lost the car, retrying**, and the drive goes on, with GPS keeping track of the distance. If nothing comes back for 5 minutes, the drive is saved.
+- **Moving:** the signal was lost. Redline resets the adapter, and if that doesn't help it disconnects and connects again by itself. The drive goes on through all of it, with GPS keeping track of the distance. If nothing comes back for 5 minutes, the drive is saved.
 
-Either way Redline sets the adapter up again every 10 seconds until the car answers, in case the adapter is the one at fault.
+If the car seemed switched off but GPS then shows it driving, Redline treats it as a lost signal after all. While a car is off, the adapter is set up again every 10 seconds, so the next start is noticed.
 
 Drives shorter than 15 seconds aren't kept, so a quick connect and disconnect doesn't clutter the list.
 

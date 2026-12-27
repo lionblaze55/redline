@@ -33,11 +33,13 @@ class ObdManagerTest {
     private lateinit var car: DemoTransport
     /** Set to make every new connection fail, as when the adapter is asleep or unpowered. */
     @Volatile private var adapterGone = false
+    /** Set to make the car stay silent on new connections too. */
+    @Volatile private var carSilent = false
 
     private fun run(record: Boolean, rules: List<AlertRule> = emptyList(), block: suspend (ObdManager) -> Unit) = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val m = ObdManager(
-            scope, { _, _ -> if (adapterGone) throw java.io.IOException("adapter not found") else DemoTransport(legacyKLine = false, realisticTiming = false).also { car = it } },
+            scope, { _, _ -> if (adapterGone) throw java.io.IOException("adapter not found") else DemoTransport(legacyKLine = false, realisticTiming = false).also { car = it; it.ignitionOn = !carSilent } },
             { AppSettings(recordSessions = record) }, { emptyList() }, SessionStore(tmp.root), alertRules = { rules },
         )
         try {
@@ -168,27 +170,40 @@ class ObdManagerTest {
         m.subscribe("dash", setOf("01.0C"))
         withTimeout(30_000) { m.values.first { (it["01.0D"] ?: 0.0) > 20 } }
         val drive = m.recordingId!!
-        car.ignitionOn = false // nothing comes back, as on a motorway with a flaky adapter
+        val stuck = car
+        stuck.ignitionOn = false; carSilent = true // nothing comes back, not even after a reset
         withTimeout(10_000) { m.carStatus.first { it == CarStatus.LOST } }
         assertFalse("old readings are cleared", m.values.value.containsKey("01.0C"))
         val before = m.values.value["trip.distance"]!!
-        m.publishExternal(mapOf("gps.speed" to 110.0))
-        delay(2_500) // far longer than a parked car gets
+        repeat(6) { m.publishExternal(mapOf("gps.speed" to 110.0)); delay(500) } // far longer than a parked car gets
         assertTrue(m.recording.value); assertEquals(drive, m.recordingId)
         assertTrue("GPS keeps the distance going", m.values.value["trip.distance"]!! > before + 0.02)
-        car.ignitionOn = true
-        m.waitFor("01.0C")
+        carSilent = false
+        withTimeout(30_000) { m.values.first { it.containsKey("01.0C") } }
+        assertTrue("it reconnected by itself", stuck !== car)
         assertEquals(CarStatus.ANSWERING, m.carStatus.value); assertEquals("same drive", drive, m.recordingId)
     }
 
     @Test fun `a lost signal that never comes back is saved in the end`() = run(record = true) { m ->
-        m.lostEndMs = 1_000
+        m.lostEndMs = 1_000; m.retryStepMs = 200; m.slowRetryMs = 300
         m.subscribe("dash", setOf("01.0C"))
         withTimeout(30_000) { m.values.first { (it["01.0D"] ?: 0.0) > 20 } }
-        car.ignitionOn = false
+        car.ignitionOn = false; carSilent = true
         withTimeout(10_000) { m.carStatus.first { it == CarStatus.LOST } }
+        withTimeout(20_000) { m.recording.first { !it } }
+        assertEquals(null, m.recordingId)
+    }
+
+    @Test fun `a car that seemed switched off but drives on is picked up again`() = run(record = true) { m ->
+        m.subscribe("dash", setOf("01.0C"))
+        car.parked = true // silent at a red light
+        withTimeout(10_000) { m.values.first { it["01.0D"] == 0.0 } }
+        val drive = m.recordingId!!; val stuck = car
+        car.ignitionOn = false
         withTimeout(10_000) { m.carStatus.first { it == CarStatus.OFF } }
-        assertEquals(null, m.recordingId); assertFalse(m.recording.value)
+        m.publishExternal(mapOf("gps.speed" to 50.0))
+        withTimeout(20_000) { m.values.first { it.containsKey("01.0C") } }
+        assertTrue("reconnected", stuck !== car); assertEquals("same drive", drive, m.recordingId)
     }
 
     @Test fun `an adapter that lost its place is set up again without a reconnect`() = run(record = true) { m ->

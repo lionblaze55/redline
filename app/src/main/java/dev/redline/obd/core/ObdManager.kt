@@ -183,8 +183,10 @@ class ObdManager(
     //  - Standing still: switched off. Recording pauses at once, and after [driveEndMs] the drive is
     //    saved as ending when the silence began. A shorter silence (a stall and restart) carries on in
     //    the same drive.
-    //  - Moving: nobody switches off at speed, so the signal was lost. The drive goes on, with GPS and
-    //    the other phone sensors still recorded, and is only saved if nothing comes back for [lostEndMs].
+    //  - Moving: nobody switches off at speed, so the signal was lost. The adapter is reset, and if that
+    //    doesn't help the whole connection is made again. The drive goes on through all of it, with GPS
+    //    and the other phone sensors still recorded, and is only saved if nothing comes back for
+    //    [lostEndMs].
     @Volatile private var silentSince = 0L
     @Volatile internal var driveEndMs = 30_000L
     @Volatile internal var lostEndMs = 300_000L
@@ -274,6 +276,8 @@ class ObdManager(
         if (_state.value is ConnState.Replaying) return
         publish(update)
         update[Calculated.GPS_SPEED.key]?.let { speedError(it) }
+        // Between connections the poll loop isn't there to do this, and a drive may be waiting.
+        if (session == null && recorder != null) derive()
     }
 
     /** Compare the car's speed with a new GPS speed; see [SpeedometerError]. */
@@ -328,16 +332,20 @@ class ObdManager(
         job = scope.launch {
             var attempt = 0
             var everConnected = false
+            var linkUp = false
             while (isActive && !userDisconnect) {
                 val reconnecting = everConnected || attempt > 0
                 try {
-                    runConnection(target, reconnecting) { everConnected = true; attempt = 0 }
+                    runConnection(target, reconnecting) { everConnected = true; attempt = 0; linkUp = true }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     log("Connection error: ${e.message}", LogLine.Kind.ERROR)
-                    cleanup()
                     val canRetry = settings().autoReconnect && everConnected && !userDisconnect
+                    // Lost on the move: the drive waits for the connection to come back, up to [lostEndMs].
+                    val goesOn = canRetry && recorder != null && (_carStatus.value == CarStatus.LOST || moving()) &&
+                        (silentSince == 0L || System.currentTimeMillis() - silentSince < lostEndMs)
+                    cleanup(keepDrive = goesOn)
                     if (!canRetry) {
                         _state.value = ConnState.Failed(target, e.message ?: "Connection failed")
                         onLinkChanged(false, target.label)
@@ -349,10 +357,9 @@ class ObdManager(
                         // Cranking the engine browns out most adapters; give them time to boot.
                         delay(retryStepMs * attempt)
                     } else {
-                        if (attempt == 7) {
-                            log("Adapter not reachable (asleep or unpowered?). Trying again from time to time.")
-                            onLinkChanged(false, target.label)
-                        }
+                        if (attempt == 7) log("Adapter not reachable (asleep or unpowered?). Trying again from time to time.")
+                        // Lets GPS and the other phone sensors stop, unless a drive still needs them.
+                        if (!goesOn && linkUp) { linkUp = false; onLinkChanged(false, target.label) }
                         val often = attempt <= 26
                         _state.value = ConnState.Connecting(target,
                             "Waiting for the adapter · trying again every ${if (often) "${slowRetryMs / 1000} s" else "${slowRetryMs * 4 / 60_000} min"}", reconnecting = true)
@@ -380,11 +387,17 @@ class ObdManager(
     /**
      * Finish the session recording (saving its distance and fuel), close the transport and drop
      * live readings. Trip figures are kept so a brief link loss doesn't reset the trip computer.
+     * With [keepDrive] the recording stays open for the next connection to carry on with.
      */
-    private fun cleanup() {
-        finishRecording()
+    private fun cleanup(keepDrive: Boolean = false) {
+        if (keepDrive) {
+            if (silentSince == 0L) silentSince = System.currentTimeMillis()
+            _carStatus.value = CarStatus.LOST
+        } else {
+            finishRecording()
+            _carStatus.value = CarStatus.ANSWERING
+        }
         recordingLabel = null
-        _carStatus.value = CarStatus.ANSWERING
         runCatching { transport?.close() }
         transport = null
         session = null
@@ -460,7 +473,10 @@ class ObdManager(
 
         recordingLabel = Triple(info.chipLabel + " · " + t.description, info.protocol.label + " · ${info.supportedPids.size} sensors" +
             (if (info.timing.isEmpty()) "" else " · ${info.timing}"), target)
-        if (s.recordSessions) startRecording()
+        _carStatus.value = CarStatus.ANSWERING
+        silentSince = 0
+        if (recorder != null) log("Back again: the drive carries on")
+        else if (s.recordSessions) startRecording()
         runCatching { sess.readVehicleInfo() }.getOrNull()?.let {
             _vehicle.value = it
             recorder?.vehicle = it.vin ?: ""
@@ -559,11 +575,20 @@ class ObdManager(
             }
 
             val now0 = System.currentTimeMillis()
+            // It looked switched off, but the phone says we're driving: the signal was lost after all.
+            if (quiet && _carStatus.value == CarStatus.OFF && (_values.value[Calculated.GPS_SPEED.key] ?: 0.0) > DRIVING_KMH) {
+                _carStatus.value = CarStatus.LOST
+                _recording.value = recorder != null
+                lastRecover = 0
+                log("GPS says the car is moving, so it isn't switched off")
+            }
             if (quiet && now0 - lastRecover > recoverEveryMs) {
                 // Set the adapter up afresh, in case the fault is there and not a car that's switched off.
                 val back = sess.recover()
                 lastRecover = System.currentTimeMillis()
                 if (back) { log("The adapter was set up again and the car answered"); answered(true) }
+                // On the move the car is certainly there, so make the whole connection again.
+                else if (_carStatus.value == CarStatus.LOST && settings().autoReconnect) throw IllegalStateException("The car still isn't answering")
             }
             if (sess.isJ1939) {
                 livePids = null
@@ -621,15 +646,20 @@ class ObdManager(
      * [derive] stops adding fuel and distance from it. Phone sensors, battery voltage and trip totals stay.
      */
     private fun carWentQuiet(reason: String) {
-        // The last speed the car gave; [staleWatch] may already have cleared it from the gauges.
-        val carSpeed = lastCarSpeed.takeIf { System.currentTimeMillis() - obdSpeedMs < 30_000 } ?: 0.0
-        val moving = maxOf(carSpeed, _values.value[Calculated.GPS_SPEED.key] ?: 0.0) > MOVING_KMH
+        val moving = moving()
         silentSince = System.currentTimeMillis()
         _carStatus.value = if (moving) CarStatus.LOST else CarStatus.OFF
         _recording.value = recorder != null && moving
         log("The car has stopped answering ($reason). " + if (moving) "It was moving, so this is a lost signal; the drive goes on."
             else "It was standing still, so it was probably switched off.", LogLine.Kind.ERROR)
         clearCarValues()
+    }
+
+    /** Was the car moving when last heard from, or is the phone moving now? */
+    private fun moving(): Boolean {
+        // [staleWatch] may already have cleared the car's speed from the gauges, so it's kept separately.
+        val carSpeed = lastCarSpeed.takeIf { System.currentTimeMillis() - obdSpeedMs < 30_000 } ?: 0.0
+        return maxOf(carSpeed, _values.value[Calculated.GPS_SPEED.key] ?: 0.0) > MOVING_KMH
     }
 
     /** Drop every reading that came from the car, and everything worked out from them. */
@@ -840,6 +870,8 @@ class ObdManager(
     private companion object {
         /** Faster than this, a car that stops answering wasn't switched off. Above GPS jitter at a standstill. */
         const val MOVING_KMH = 8.0
+        /** GPS above this means driving, not somebody walking off with the phone. */
+        const val DRIVING_KMH = 20.0
         /** Values [derive] works out from engine sensors; they disappear when their inputs do. */
         val ENGINE_DERIVED = setOf(
             Calculated.BOOST.key, Calculated.BOOST_EST.key, Calculated.AFR.key, Calculated.MAF_EST.key, Calculated.POWER.key,
