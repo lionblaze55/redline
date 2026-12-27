@@ -35,7 +35,7 @@
 
 **Values are stuck or update slowly.**
 - Put the values you need on a dashboard page. The Live data list polls everything and is slower.
-- K-line and J1850 cars answer one sensor at a time, roughly 5–10 per second in total. That's a limit of the car's bus, not the app.
+- K-line and J1850 cars answer one sensor at a time, roughly 3–5 per second in total. That's a limit of the car's bus, not the app.
 - Turn off **Talk to the engine ECU directly** if some values never update. A few cars don't accept physical addressing.
 
 **"No data from the car for a while"** in the log usually means the ignition was switched off.

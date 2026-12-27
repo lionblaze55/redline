@@ -8,9 +8,9 @@ Step-by-step guides for the most common changes. Paths are relative to `app/src/
 2. Add a `PidDef` to `Pids.ALL` with the formula from SAE J1979. The `decode` lambda gets only the data bytes, in canonical units:
    ```kotlin
    add(PidDef(0x5C, "Engine oil temperature", "Oil temp", Quantity.TEMPERATURE, 40.0, 150.0, 0,
-       slow = true, category = "Temperatures") { a(it) - 40 })
+       category = "Temperatures") { a(it) - 40 })
    ```
-   Mark it `slow = true` if it changes slowly (temperatures, levels); it's then polled every 8th cycle.
+   There is no need to say how often to read it: `PollScheduler` reads values that change more often than ones that don't.
 3. If the simulator should support it, add it to `SUPPORTED` and `pidData()` in `core/transport/DemoTransport.kt`.
 4. Add a test in `ParserTest` if the formula is anything more than a scale and offset.
 5. Regenerate the docs: `python3 tools/gen_sensor_reference.py`.

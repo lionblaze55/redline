@@ -9,100 +9,99 @@ each ECU reports which PIDs it supports, and Redline only lists those.
 ## Standard OBD-II PIDs (Mode 01)
 
 Formulas use the SAE J1979 byte names: A is the first data byte, B the second, and so on.
-"Slow" values change slowly and are requested less often to keep the fast ones quick.
 
-| PID | Key | Name | Unit | Formula | Slow |
-|---|---|---|---|---|---|
-| 04 | `01.04` | Calculated engine load | % | `A × 100 / 255` |  |
-| 05 | `01.05` | Coolant temperature | °C | `A - 40` | yes |
-| 06 | `01.06` | Short term fuel trim · bank 1 | % | `(A - 128) × 100 / 128` |  |
-| 07 | `01.07` | Long term fuel trim · bank 1 | % | `(A - 128) × 100 / 128` | yes |
-| 08 | `01.08` | Short term fuel trim · bank 2 | % | `(A - 128) × 100 / 128` |  |
-| 09 | `01.09` | Long term fuel trim · bank 2 | % | `(A - 128) × 100 / 128` | yes |
-| 0A | `01.0A` | Fuel pressure | kPa | `A × 3` |  |
-| 0B | `01.0B` | Intake manifold pressure | kPa | `A` |  |
-| 0C | `01.0C` | Engine speed | rpm | `(A×256+B) / 4` |  |
-| 0D | `01.0D` | Vehicle speed | km/h | `A` |  |
-| 0E | `01.0E` | Timing advance | ° | `A / 2 - 64` |  |
-| 0F | `01.0F` | Intake air temperature | °C | `A - 40` | yes |
-| 10 | `01.10` | Mass air flow | g/s | `(A×256+B) / 100` |  |
-| 11 | `01.11` | Throttle position | % | `A × 100 / 255` |  |
-| 14 | `01.14` | O2 sensor voltage · B1S1 | V | `A / 200` |  |
-| 15 | `01.15` | O2 sensor voltage · B1S2 | V | `A / 200` |  |
-| 16 | `01.16` | O2 sensor voltage · B1S3 | V | `A / 200` |  |
-| 17 | `01.17` | O2 sensor voltage · B1S4 | V | `A / 200` |  |
-| 18 | `01.18` | O2 sensor voltage · B2S1 | V | `A / 200` |  |
-| 19 | `01.19` | O2 sensor voltage · B2S2 | V | `A / 200` |  |
-| 1A | `01.1A` | O2 sensor voltage · B2S3 | V | `A / 200` |  |
-| 1B | `01.1B` | O2 sensor voltage · B2S4 | V | `A / 200` |  |
-| 1F | `01.1F` | Run time since start | s | `(A×256+B)` | yes |
-| 21 | `01.21` | Distance with check engine light on | km | `(A×256+B)` | yes |
-| 22 | `01.22` | Fuel rail pressure (relative) | kPa | `(A×256+B) × 0.079` |  |
-| 23 | `01.23` | Fuel rail pressure | kPa | `(A×256+B) × 10` |  |
-| 24 | `01.24` | Wideband O2 lambda · B1S1 | λ | `(A×256+B) × 2 / 65536` |  |
-| 25 | `01.25` | Wideband O2 lambda · B1S2 | λ | `(A×256+B) × 2 / 65536` |  |
-| 26 | `01.26` | Wideband O2 lambda · B1S3 | λ | `(A×256+B) × 2 / 65536` |  |
-| 27 | `01.27` | Wideband O2 lambda · B1S4 | λ | `(A×256+B) × 2 / 65536` |  |
-| 28 | `01.28` | Wideband O2 lambda · B2S1 | λ | `(A×256+B) × 2 / 65536` |  |
-| 29 | `01.29` | Wideband O2 lambda · B2S2 | λ | `(A×256+B) × 2 / 65536` |  |
-| 2A | `01.2A` | Wideband O2 lambda · B2S3 | λ | `(A×256+B) × 2 / 65536` |  |
-| 2B | `01.2B` | Wideband O2 lambda · B2S4 | λ | `(A×256+B) × 2 / 65536` |  |
-| 2C | `01.2C` | Commanded EGR | % | `A × 100 / 255` |  |
-| 2D | `01.2D` | EGR error | % | `(A - 128) × 100 / 128` |  |
-| 2E | `01.2E` | Commanded evaporative purge | % | `A × 100 / 255` | yes |
-| 2F | `01.2F` | Fuel tank level | % | `A × 100 / 255` | yes |
-| 30 | `01.30` | Warm-ups since codes cleared |  | `A` | yes |
-| 31 | `01.31` | Distance since codes cleared | km | `(A×256+B)` | yes |
-| 33 | `01.33` | Barometric pressure | kPa | `A` | yes |
-| 34 | `01.34` | Wideband O2 current · B1S1 | mA | `(C×256+D) / 256 - 128` |  |
-| 35 | `01.35` | Wideband O2 current · B1S2 | mA | `(C×256+D) / 256 - 128` |  |
-| 36 | `01.36` | Wideband O2 current · B1S3 | mA | `(C×256+D) / 256 - 128` |  |
-| 37 | `01.37` | Wideband O2 current · B1S4 | mA | `(C×256+D) / 256 - 128` |  |
-| 38 | `01.38` | Wideband O2 current · B2S1 | mA | `(C×256+D) / 256 - 128` |  |
-| 39 | `01.39` | Wideband O2 current · B2S2 | mA | `(C×256+D) / 256 - 128` |  |
-| 3A | `01.3A` | Wideband O2 current · B2S3 | mA | `(C×256+D) / 256 - 128` |  |
-| 3B | `01.3B` | Wideband O2 current · B2S4 | mA | `(C×256+D) / 256 - 128` |  |
-| 3C | `01.3C` | Catalyst temperature · B1S1 | °C | `(A×256+B) / 10 - 40` | yes |
-| 3D | `01.3D` | Catalyst temperature · B2S1 | °C | `(A×256+B) / 10 - 40` | yes |
-| 3E | `01.3E` | Catalyst temperature · B1S2 | °C | `(A×256+B) / 10 - 40` | yes |
-| 3F | `01.3F` | Catalyst temperature · B2S2 | °C | `(A×256+B) / 10 - 40` | yes |
-| 42 | `01.42` | Control module voltage | V | `(A×256+B) / 1000` | yes |
-| 43 | `01.43` | Absolute load | % | `(A×256+B) × 100 / 255` |  |
-| 44 | `01.44` | Commanded lambda | λ | `(A×256+B) × 2 / 65536` |  |
-| 45 | `01.45` | Relative throttle position | % | `A × 100 / 255` |  |
-| 46 | `01.46` | Ambient air temperature | °C | `A - 40` | yes |
-| 47 | `01.47` | Absolute throttle position B | % | `A × 100 / 255` |  |
-| 48 | `01.48` | Absolute throttle position C | % | `A × 100 / 255` |  |
-| 49 | `01.49` | Accelerator pedal position D | % | `A × 100 / 255` |  |
-| 4A | `01.4A` | Accelerator pedal position E | % | `A × 100 / 255` |  |
-| 4B | `01.4B` | Accelerator pedal position F | % | `A × 100 / 255` |  |
-| 4C | `01.4C` | Commanded throttle actuator | % | `A × 100 / 255` |  |
-| 4D | `01.4D` | Time run with check engine light on | min | `(A×256+B)` | yes |
-| 4E | `01.4E` | Time since codes cleared | min | `(A×256+B)` | yes |
-| 52 | `01.52` | Ethanol content | % | `A × 100 / 255` | yes |
-| 59 | `01.59` | Fuel rail absolute pressure | kPa | `(A×256+B) × 10` |  |
-| 5A | `01.5A` | Relative accelerator pedal | % | `A × 100 / 255` |  |
-| 5B | `01.5B` | Hybrid battery remaining | % | `A × 100 / 255` | yes |
-| 5C | `01.5C` | Engine oil temperature | °C | `A - 40` | yes |
-| 5D | `01.5D` | Fuel injection timing | ° | `(A×256+B) / 128 - 210` |  |
-| 5E | `01.5E` | Engine fuel rate | L/h | `(A×256+B) / 20` |  |
-| 61 | `01.61` | Driver demand torque | % | `A - 125` |  |
-| 62 | `01.62` | Actual engine torque | % | `A - 125` |  |
-| 63 | `01.63` | Engine reference torque | N·m | `(A×256+B)` | yes |
-| 67 | `01.67` | Coolant temperature · sensor 1 | °C | `B - 40` | yes |
-| 68 | `01.68` | Intake air temperature · sensor 1 | °C | `B - 40` | yes |
-| 6F | `01.6F` | Turbo compressor inlet pressure | kPa | `B` |  |
-| 70 | `01.70` | Actual boost pressure (absolute) | kPa | `(D × 256 + E) × 0.03125` |  |
-| 78 | `01.78` | Exhaust gas temperature · bank 1 | °C | `(B × 256 + C) / 10 - 40` |  |
-| 79 | `01.79` | Exhaust gas temperature · bank 2 | °C | `(B × 256 + C) / 10 - 40` |  |
-| 7C | `01.7C` | Particulate filter temperature | °C | `(B × 256 + C) / 10 - 40` |  |
-| 84 | `01.84` | Manifold surface temperature | °C | `A - 40` | yes |
-| 8D | `01.8D` | Throttle position G | % | `A × 100 / 255` |  |
-| 8E | `01.8E` | Engine friction torque | % | `A - 125` |  |
-| 9D | `01.9D` | Engine fuel rate (mass) | g/s | `(A×256+B) × 0.02` |  |
-| A2 | `01.A2` | Cylinder fuel rate |  | `(A×256+B) / 32` |  |
-| A4 | `01.A4` | Transmission gear |  | `(B >> 4)` |  |
-| A6 | `01.A6` | Odometer | km | `(A×2²⁴ + B×2¹⁶ + C×2⁸ + D) / 10` | yes |
+| PID | Key | Name | Unit | Formula |
+|---|---|---|---|---|
+| 04 | `01.04` | Calculated engine load | % | `A × 100 / 255` |
+| 05 | `01.05` | Coolant temperature | °C | `A - 40` |
+| 06 | `01.06` | Short term fuel trim · bank 1 | % | `(A - 128) × 100 / 128` |
+| 07 | `01.07` | Long term fuel trim · bank 1 | % | `(A - 128) × 100 / 128` |
+| 08 | `01.08` | Short term fuel trim · bank 2 | % | `(A - 128) × 100 / 128` |
+| 09 | `01.09` | Long term fuel trim · bank 2 | % | `(A - 128) × 100 / 128` |
+| 0A | `01.0A` | Fuel pressure | kPa | `A × 3` |
+| 0B | `01.0B` | Intake manifold pressure | kPa | `A` |
+| 0C | `01.0C` | Engine speed | rpm | `(A×256+B) / 4` |
+| 0D | `01.0D` | Vehicle speed | km/h | `A` |
+| 0E | `01.0E` | Timing advance | ° | `A / 2 - 64` |
+| 0F | `01.0F` | Intake air temperature | °C | `A - 40` |
+| 10 | `01.10` | Mass air flow | g/s | `(A×256+B) / 100` |
+| 11 | `01.11` | Throttle position | % | `A × 100 / 255` |
+| 14 | `01.14` | O2 sensor voltage · B1S1 | V | `A / 200` |
+| 15 | `01.15` | O2 sensor voltage · B1S2 | V | `A / 200` |
+| 16 | `01.16` | O2 sensor voltage · B1S3 | V | `A / 200` |
+| 17 | `01.17` | O2 sensor voltage · B1S4 | V | `A / 200` |
+| 18 | `01.18` | O2 sensor voltage · B2S1 | V | `A / 200` |
+| 19 | `01.19` | O2 sensor voltage · B2S2 | V | `A / 200` |
+| 1A | `01.1A` | O2 sensor voltage · B2S3 | V | `A / 200` |
+| 1B | `01.1B` | O2 sensor voltage · B2S4 | V | `A / 200` |
+| 1F | `01.1F` | Run time since start | s | `(A×256+B)` |
+| 21 | `01.21` | Distance with check engine light on | km | `(A×256+B)` |
+| 22 | `01.22` | Fuel rail pressure (relative) | kPa | `(A×256+B) × 0.079` |
+| 23 | `01.23` | Fuel rail pressure | kPa | `(A×256+B) × 10` |
+| 24 | `01.24` | Wideband O2 lambda · B1S1 | λ | `(A×256+B) × 2 / 65536` |
+| 25 | `01.25` | Wideband O2 lambda · B1S2 | λ | `(A×256+B) × 2 / 65536` |
+| 26 | `01.26` | Wideband O2 lambda · B1S3 | λ | `(A×256+B) × 2 / 65536` |
+| 27 | `01.27` | Wideband O2 lambda · B1S4 | λ | `(A×256+B) × 2 / 65536` |
+| 28 | `01.28` | Wideband O2 lambda · B2S1 | λ | `(A×256+B) × 2 / 65536` |
+| 29 | `01.29` | Wideband O2 lambda · B2S2 | λ | `(A×256+B) × 2 / 65536` |
+| 2A | `01.2A` | Wideband O2 lambda · B2S3 | λ | `(A×256+B) × 2 / 65536` |
+| 2B | `01.2B` | Wideband O2 lambda · B2S4 | λ | `(A×256+B) × 2 / 65536` |
+| 2C | `01.2C` | Commanded EGR | % | `A × 100 / 255` |
+| 2D | `01.2D` | EGR error | % | `(A - 128) × 100 / 128` |
+| 2E | `01.2E` | Commanded evaporative purge | % | `A × 100 / 255` |
+| 2F | `01.2F` | Fuel tank level | % | `A × 100 / 255` |
+| 30 | `01.30` | Warm-ups since codes cleared |  | `A` |
+| 31 | `01.31` | Distance since codes cleared | km | `(A×256+B)` |
+| 33 | `01.33` | Barometric pressure | kPa | `A` |
+| 34 | `01.34` | Wideband O2 current · B1S1 | mA | `(C×256+D) / 256 - 128` |
+| 35 | `01.35` | Wideband O2 current · B1S2 | mA | `(C×256+D) / 256 - 128` |
+| 36 | `01.36` | Wideband O2 current · B1S3 | mA | `(C×256+D) / 256 - 128` |
+| 37 | `01.37` | Wideband O2 current · B1S4 | mA | `(C×256+D) / 256 - 128` |
+| 38 | `01.38` | Wideband O2 current · B2S1 | mA | `(C×256+D) / 256 - 128` |
+| 39 | `01.39` | Wideband O2 current · B2S2 | mA | `(C×256+D) / 256 - 128` |
+| 3A | `01.3A` | Wideband O2 current · B2S3 | mA | `(C×256+D) / 256 - 128` |
+| 3B | `01.3B` | Wideband O2 current · B2S4 | mA | `(C×256+D) / 256 - 128` |
+| 3C | `01.3C` | Catalyst temperature · B1S1 | °C | `(A×256+B) / 10 - 40` |
+| 3D | `01.3D` | Catalyst temperature · B2S1 | °C | `(A×256+B) / 10 - 40` |
+| 3E | `01.3E` | Catalyst temperature · B1S2 | °C | `(A×256+B) / 10 - 40` |
+| 3F | `01.3F` | Catalyst temperature · B2S2 | °C | `(A×256+B) / 10 - 40` |
+| 42 | `01.42` | Control module voltage | V | `(A×256+B) / 1000` |
+| 43 | `01.43` | Absolute load | % | `(A×256+B) × 100 / 255` |
+| 44 | `01.44` | Commanded lambda | λ | `(A×256+B) × 2 / 65536` |
+| 45 | `01.45` | Relative throttle position | % | `A × 100 / 255` |
+| 46 | `01.46` | Ambient air temperature | °C | `A - 40` |
+| 47 | `01.47` | Absolute throttle position B | % | `A × 100 / 255` |
+| 48 | `01.48` | Absolute throttle position C | % | `A × 100 / 255` |
+| 49 | `01.49` | Accelerator pedal position D | % | `A × 100 / 255` |
+| 4A | `01.4A` | Accelerator pedal position E | % | `A × 100 / 255` |
+| 4B | `01.4B` | Accelerator pedal position F | % | `A × 100 / 255` |
+| 4C | `01.4C` | Commanded throttle actuator | % | `A × 100 / 255` |
+| 4D | `01.4D` | Time run with check engine light on | min | `(A×256+B)` |
+| 4E | `01.4E` | Time since codes cleared | min | `(A×256+B)` |
+| 52 | `01.52` | Ethanol content | % | `A × 100 / 255` |
+| 59 | `01.59` | Fuel rail absolute pressure | kPa | `(A×256+B) × 10` |
+| 5A | `01.5A` | Relative accelerator pedal | % | `A × 100 / 255` |
+| 5B | `01.5B` | Hybrid battery remaining | % | `A × 100 / 255` |
+| 5C | `01.5C` | Engine oil temperature | °C | `A - 40` |
+| 5D | `01.5D` | Fuel injection timing | ° | `(A×256+B) / 128 - 210` |
+| 5E | `01.5E` | Engine fuel rate | L/h | `(A×256+B) / 20` |
+| 61 | `01.61` | Driver demand torque | % | `A - 125` |
+| 62 | `01.62` | Actual engine torque | % | `A - 125` |
+| 63 | `01.63` | Engine reference torque | N·m | `(A×256+B)` |
+| 67 | `01.67` | Coolant temperature · sensor 1 | °C | `B - 40` |
+| 68 | `01.68` | Intake air temperature · sensor 1 | °C | `B - 40` |
+| 6F | `01.6F` | Turbo compressor inlet pressure | kPa | `B` |
+| 70 | `01.70` | Actual boost pressure (absolute) | kPa | `(D × 256 + E) × 0.03125` |
+| 78 | `01.78` | Exhaust gas temperature · bank 1 | °C | `(B × 256 + C) / 10 - 40` |
+| 79 | `01.79` | Exhaust gas temperature · bank 2 | °C | `(B × 256 + C) / 10 - 40` |
+| 7C | `01.7C` | Particulate filter temperature | °C | `(B × 256 + C) / 10 - 40` |
+| 84 | `01.84` | Manifold surface temperature | °C | `A - 40` |
+| 8D | `01.8D` | Throttle position G | % | `A × 100 / 255` |
+| 8E | `01.8E` | Engine friction torque | % | `A - 125` |
+| 9D | `01.9D` | Engine fuel rate (mass) | g/s | `(A×256+B) × 0.02` |
+| A2 | `01.A2` | Cylinder fuel rate |  | `(A×256+B) / 32` |
+| A4 | `01.A4` | Transmission gear |  | `(B >> 4)` |
+| A6 | `01.A6` | Odometer | km | `(A×2²⁴ + B×2¹⁶ + C×2⁸ + D) / 10` |
 
 ## Calculated, phone and adapter values
 

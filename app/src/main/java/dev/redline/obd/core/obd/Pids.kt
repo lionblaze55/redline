@@ -47,7 +47,7 @@ enum class Quantity {
  * longer explanation shown when a gauge is tapped.
  *
  * [min]/[max] are the default gauge range in canonical units, [pids] the Mode 01 PIDs needed to
- * compute it, and [slow] marks values that change slowly enough to poll less often.
+ * compute it.
  */
 data class Metric(
     val key: String,
@@ -59,7 +59,6 @@ data class Metric(
     val decimals: Int = 0,
     val pids: Set<Int> = emptySet(),
     val unitLabel: String? = null,
-    val slow: Boolean = false,
     val category: String = "Engine",
 )
 
@@ -76,12 +75,11 @@ class PidDef(
     val min: Double,
     val max: Double,
     val decimals: Int,
-    val slow: Boolean = false,
     val category: String = "Engine",
     val decode: (IntArray) -> Double,
 ) {
     val key = "01.%02X".format(pid)
-    fun metric() = Metric(key, name, short, quantity, min, max, decimals, setOf(pid), slow = slow, category = category)
+    fun metric() = Metric(key, name, short, quantity, min, max, decimals, setOf(pid), category = category)
 }
 
 /**
@@ -145,25 +143,25 @@ object Pids {
     /** Decoders. Ranges are typical gauge ranges, not the PID's full encodable range. */
     val ALL: List<PidDef> = buildList {
         add(PidDef(0x04, "Calculated engine load", "Engine load", Quantity.PERCENT, 0.0, 100.0, 0) { a(it) * 100 / 255 })
-        add(PidDef(0x05, "Coolant temperature", "Coolant", Quantity.TEMPERATURE, 40.0, 130.0, 0, slow = true, category = "Temperatures") { a(it) - 40 })
+        add(PidDef(0x05, "Coolant temperature", "Coolant", Quantity.TEMPERATURE, 40.0, 130.0, 0, category = "Temperatures") { a(it) - 40 })
         add(PidDef(0x06, "Short term fuel trim · bank 1", "Short fuel trim", Quantity.PERCENT, -25.0, 25.0, 1, category = "Fuel") { (a(it) - 128) * 100 / 128 })
-        add(PidDef(0x07, "Long term fuel trim · bank 1", "Long fuel trim", Quantity.PERCENT, -25.0, 25.0, 1, slow = true, category = "Fuel") { (a(it) - 128) * 100 / 128 })
+        add(PidDef(0x07, "Long term fuel trim · bank 1", "Long fuel trim", Quantity.PERCENT, -25.0, 25.0, 1, category = "Fuel") { (a(it) - 128) * 100 / 128 })
         add(PidDef(0x08, "Short term fuel trim · bank 2", "Short trim bank 2", Quantity.PERCENT, -25.0, 25.0, 1, category = "Fuel") { (a(it) - 128) * 100 / 128 })
-        add(PidDef(0x09, "Long term fuel trim · bank 2", "Long trim bank 2", Quantity.PERCENT, -25.0, 25.0, 1, slow = true, category = "Fuel") { (a(it) - 128) * 100 / 128 })
+        add(PidDef(0x09, "Long term fuel trim · bank 2", "Long trim bank 2", Quantity.PERCENT, -25.0, 25.0, 1, category = "Fuel") { (a(it) - 128) * 100 / 128 })
         add(PidDef(0x0A, "Fuel pressure", "Fuel pressure", Quantity.PRESSURE, 0.0, 765.0, 0, category = "Fuel") { a(it) * 3 })
         add(PidDef(0x0B, "Intake manifold pressure", "Intake pressure", Quantity.PRESSURE, 0.0, 255.0, 0) { a(it) })
         add(PidDef(0x0C, "Engine speed", "RPM", Quantity.RPM, 0.0, 8000.0, 0) { ab(it) / 4 })
         add(PidDef(0x0D, "Vehicle speed", "Speed", Quantity.SPEED, 0.0, 240.0, 0) { a(it) })
         add(PidDef(0x0E, "Timing advance", "Ignition timing", Quantity.ANGLE, -20.0, 50.0, 1) { a(it) / 2 - 64 })
-        add(PidDef(0x0F, "Intake air temperature", "Intake air temp", Quantity.TEMPERATURE, -40.0, 100.0, 0, slow = true, category = "Temperatures") { a(it) - 40 })
+        add(PidDef(0x0F, "Intake air temperature", "Intake air temp", Quantity.TEMPERATURE, -40.0, 100.0, 0, category = "Temperatures") { a(it) - 40 })
         add(PidDef(0x10, "Mass air flow", "Air flow", Quantity.AIRFLOW, 0.0, 300.0, 1) { ab(it) / 100 })
         add(PidDef(0x11, "Throttle position", "Throttle", Quantity.PERCENT, 0.0, 100.0, 0) { a(it) * 100 / 255 })
         val o2 = listOf("B1S1", "B1S2", "B1S3", "B1S4", "B2S1", "B2S2", "B2S3", "B2S4")
         for ((i, s) in o2.withIndex()) {
             add(PidDef(0x14 + i, "O2 sensor voltage · $s", "O2 ${o2Place(s)}", Quantity.VOLTAGE, 0.0, 1.275, 3, category = "Oxygen sensors") { a(it) / 200 })
         }
-        add(PidDef(0x1F, "Run time since start", "Engine run time", Quantity.TIME, 0.0, 7200.0, 0, slow = true, category = "Status") { ab(it) })
-        add(PidDef(0x21, "Distance with check engine light on", "CEL-on distance", Quantity.DISTANCE, 0.0, 65535.0, 0, slow = true, category = "Status") { ab(it) })
+        add(PidDef(0x1F, "Run time since start", "Engine run time", Quantity.TIME, 0.0, 7200.0, 0, category = "Status") { ab(it) })
+        add(PidDef(0x21, "Distance with check engine light on", "CEL-on distance", Quantity.DISTANCE, 0.0, 65535.0, 0, category = "Status") { ab(it) })
         add(PidDef(0x22, "Fuel rail pressure (relative)", "Fuel rail (relative)", Quantity.PRESSURE, 0.0, 5177.0, 0, category = "Fuel") { ab(it) * 0.079 })
         add(PidDef(0x23, "Fuel rail pressure", "Fuel rail pressure", Quantity.PRESSURE, 0.0, 30000.0, 0, category = "Fuel") { ab(it) * 10 })
         for ((i, s) in o2.withIndex()) {
@@ -171,53 +169,53 @@ object Pids {
         }
         add(PidDef(0x2C, "Commanded EGR", "EGR commanded", Quantity.PERCENT, 0.0, 100.0, 0) { a(it) * 100 / 255 })
         add(PidDef(0x2D, "EGR error", "EGR error", Quantity.PERCENT, -100.0, 100.0, 0) { (a(it) - 128) * 100 / 128 })
-        add(PidDef(0x2E, "Commanded evaporative purge", "EVAP purge", Quantity.PERCENT, 0.0, 100.0, 0, slow = true) { a(it) * 100 / 255 })
-        add(PidDef(0x2F, "Fuel tank level", "Fuel level", Quantity.PERCENT, 0.0, 100.0, 0, slow = true, category = "Fuel") { a(it) * 100 / 255 })
-        add(PidDef(0x30, "Warm-ups since codes cleared", "Warm-ups since clear", Quantity.COUNT, 0.0, 255.0, 0, slow = true, category = "Status") { a(it) })
-        add(PidDef(0x31, "Distance since codes cleared", "Distance since clear", Quantity.DISTANCE, 0.0, 65535.0, 0, slow = true, category = "Status") { ab(it) })
-        add(PidDef(0x33, "Barometric pressure", "Barometer", Quantity.PRESSURE, 70.0, 110.0, 0, slow = true) { a(it) })
+        add(PidDef(0x2E, "Commanded evaporative purge", "EVAP purge", Quantity.PERCENT, 0.0, 100.0, 0) { a(it) * 100 / 255 })
+        add(PidDef(0x2F, "Fuel tank level", "Fuel level", Quantity.PERCENT, 0.0, 100.0, 0, category = "Fuel") { a(it) * 100 / 255 })
+        add(PidDef(0x30, "Warm-ups since codes cleared", "Warm-ups since clear", Quantity.COUNT, 0.0, 255.0, 0, category = "Status") { a(it) })
+        add(PidDef(0x31, "Distance since codes cleared", "Distance since clear", Quantity.DISTANCE, 0.0, 65535.0, 0, category = "Status") { ab(it) })
+        add(PidDef(0x33, "Barometric pressure", "Barometer", Quantity.PRESSURE, 70.0, 110.0, 0) { a(it) })
         for ((i, s) in o2.withIndex()) {
             add(PidDef(0x34 + i, "Wideband O2 current · $s", "O2 current ${o2Place(s)}", Quantity.CURRENT, -128.0, 128.0, 2, category = "Oxygen sensors") { cd(it) / 256 - 128 })
         }
         val cat = listOf(0x3C to "B1S1", 0x3D to "B2S1", 0x3E to "B1S2", 0x3F to "B2S2")
-        for ((p, s) in cat) add(PidDef(p, "Catalyst temperature · $s", "Catalyst temp${catPlace(s)}", Quantity.TEMPERATURE, 0.0, 1000.0, 0, slow = true, category = "Temperatures") { ab(it) / 10 - 40 })
-        add(PidDef(0x42, "Control module voltage", "ECU voltage", Quantity.VOLTAGE, 8.0, 16.0, 2, slow = true, category = "Status") { ab(it) / 1000 })
+        for ((p, s) in cat) add(PidDef(p, "Catalyst temperature · $s", "Catalyst temp${catPlace(s)}", Quantity.TEMPERATURE, 0.0, 1000.0, 0, category = "Temperatures") { ab(it) / 10 - 40 })
+        add(PidDef(0x42, "Control module voltage", "ECU voltage", Quantity.VOLTAGE, 8.0, 16.0, 2, category = "Status") { ab(it) / 1000 })
         add(PidDef(0x43, "Absolute load", "Absolute load", Quantity.PERCENT, 0.0, 200.0, 0) { ab(it) * 100 / 255 })
         add(PidDef(0x44, "Commanded lambda", "Lambda target", Quantity.LAMBDA, 0.6, 1.3, 3, category = "Fuel") { ab(it) * 2 / 65536 })
         add(PidDef(0x45, "Relative throttle position", "Throttle (relative)", Quantity.PERCENT, 0.0, 100.0, 0) { a(it) * 100 / 255 })
-        add(PidDef(0x46, "Ambient air temperature", "Outside temp", Quantity.TEMPERATURE, -40.0, 60.0, 0, slow = true, category = "Temperatures") { a(it) - 40 })
+        add(PidDef(0x46, "Ambient air temperature", "Outside temp", Quantity.TEMPERATURE, -40.0, 60.0, 0, category = "Temperatures") { a(it) - 40 })
         add(PidDef(0x47, "Absolute throttle position B", "Throttle sensor B", Quantity.PERCENT, 0.0, 100.0, 0) { a(it) * 100 / 255 })
         add(PidDef(0x48, "Absolute throttle position C", "Throttle sensor C", Quantity.PERCENT, 0.0, 100.0, 0) { a(it) * 100 / 255 })
         add(PidDef(0x49, "Accelerator pedal position D", "Pedal sensor D", Quantity.PERCENT, 0.0, 100.0, 0) { a(it) * 100 / 255 })
         add(PidDef(0x4A, "Accelerator pedal position E", "Pedal sensor E", Quantity.PERCENT, 0.0, 100.0, 0) { a(it) * 100 / 255 })
         add(PidDef(0x4B, "Accelerator pedal position F", "Pedal sensor F", Quantity.PERCENT, 0.0, 100.0, 0) { a(it) * 100 / 255 })
         add(PidDef(0x4C, "Commanded throttle actuator", "Throttle target", Quantity.PERCENT, 0.0, 100.0, 0) { a(it) * 100 / 255 })
-        add(PidDef(0x4D, "Time run with check engine light on", "CEL-on time", Quantity.MINUTES, 0.0, 65535.0, 0, slow = true, category = "Status") { ab(it) })
-        add(PidDef(0x4E, "Time since codes cleared", "Time since clear", Quantity.MINUTES, 0.0, 65535.0, 0, slow = true, category = "Status") { ab(it) })
-        add(PidDef(0x52, "Ethanol content", "Ethanol", Quantity.PERCENT, 0.0, 100.0, 0, slow = true, category = "Fuel") { a(it) * 100 / 255 })
+        add(PidDef(0x4D, "Time run with check engine light on", "CEL-on time", Quantity.MINUTES, 0.0, 65535.0, 0, category = "Status") { ab(it) })
+        add(PidDef(0x4E, "Time since codes cleared", "Time since clear", Quantity.MINUTES, 0.0, 65535.0, 0, category = "Status") { ab(it) })
+        add(PidDef(0x52, "Ethanol content", "Ethanol", Quantity.PERCENT, 0.0, 100.0, 0, category = "Fuel") { a(it) * 100 / 255 })
         add(PidDef(0x59, "Fuel rail absolute pressure", "Fuel rail (absolute)", Quantity.PRESSURE, 0.0, 30000.0, 0, category = "Fuel") { ab(it) * 10 })
         add(PidDef(0x5A, "Relative accelerator pedal", "Accelerator pedal", Quantity.PERCENT, 0.0, 100.0, 0) { a(it) * 100 / 255 })
-        add(PidDef(0x5B, "Hybrid battery remaining", "Hybrid battery", Quantity.PERCENT, 0.0, 100.0, 0, slow = true, category = "Status") { a(it) * 100 / 255 })
-        add(PidDef(0x5C, "Engine oil temperature", "Oil temp", Quantity.TEMPERATURE, 40.0, 150.0, 0, slow = true, category = "Temperatures") { a(it) - 40 })
+        add(PidDef(0x5B, "Hybrid battery remaining", "Hybrid battery", Quantity.PERCENT, 0.0, 100.0, 0, category = "Status") { a(it) * 100 / 255 })
+        add(PidDef(0x5C, "Engine oil temperature", "Oil temp", Quantity.TEMPERATURE, 40.0, 150.0, 0, category = "Temperatures") { a(it) - 40 })
         add(PidDef(0x5D, "Fuel injection timing", "Injection timing", Quantity.ANGLE, -210.0, 302.0, 1, category = "Fuel") { ab(it) / 128 - 210 })
         add(PidDef(0x5E, "Engine fuel rate", "Fuel rate", Quantity.FUEL_RATE, 0.0, 40.0, 2, category = "Fuel") { ab(it) / 20 })
         add(PidDef(0x61, "Driver demand torque", "Torque demand", Quantity.PERCENT, -125.0, 130.0, 0) { a(it) - 125 })
         add(PidDef(0x62, "Actual engine torque", "Torque actual", Quantity.PERCENT, -125.0, 130.0, 0) { a(it) - 125 })
-        add(PidDef(0x63, "Engine reference torque", "Torque reference", Quantity.TORQUE, 0.0, 1000.0, 0, slow = true) { ab(it) })
-        add(PidDef(0x67, "Coolant temperature · sensor 1", "Coolant sensor 1", Quantity.TEMPERATURE, 40.0, 130.0, 0, slow = true, category = "Temperatures") { it[1] - 40.0 })
-        add(PidDef(0x68, "Intake air temperature · sensor 1", "Intake temp sensor 1", Quantity.TEMPERATURE, -40.0, 100.0, 0, slow = true, category = "Temperatures") { it[1] - 40.0 })
+        add(PidDef(0x63, "Engine reference torque", "Torque reference", Quantity.TORQUE, 0.0, 1000.0, 0) { ab(it) })
+        add(PidDef(0x67, "Coolant temperature · sensor 1", "Coolant sensor 1", Quantity.TEMPERATURE, 40.0, 130.0, 0, category = "Temperatures") { it[1] - 40.0 })
+        add(PidDef(0x68, "Intake air temperature · sensor 1", "Intake temp sensor 1", Quantity.TEMPERATURE, -40.0, 100.0, 0, category = "Temperatures") { it[1] - 40.0 })
         add(PidDef(0x6F, "Turbo compressor inlet pressure", "Turbo inlet", Quantity.PRESSURE, 0.0, 255.0, 0, category = "Turbo & diesel") { it[1].toDouble() })
         add(PidDef(0x70, "Actual boost pressure (absolute)", "Boost (absolute)", Quantity.PRESSURE, 0.0, 300.0, 0, category = "Turbo & diesel") { (it[3] * 256 + it[4]) * 0.03125 })
         add(PidDef(0x78, "Exhaust gas temperature · bank 1", "Exhaust temp", Quantity.TEMPERATURE, 0.0, 1000.0, 0, category = "Turbo & diesel") { (it[1] * 256 + it[2]) / 10.0 - 40 })
         add(PidDef(0x79, "Exhaust gas temperature · bank 2", "Exhaust temp bank 2", Quantity.TEMPERATURE, 0.0, 1000.0, 0, category = "Turbo & diesel") { (it[1] * 256 + it[2]) / 10.0 - 40 })
         add(PidDef(0x7C, "Particulate filter temperature", "DPF temp", Quantity.TEMPERATURE, 0.0, 800.0, 0, category = "Turbo & diesel") { (it[1] * 256 + it[2]) / 10.0 - 40 })
-        add(PidDef(0x84, "Manifold surface temperature", "Manifold temp", Quantity.TEMPERATURE, 0.0, 200.0, 0, slow = true, category = "Temperatures") { a(it) - 40 })
+        add(PidDef(0x84, "Manifold surface temperature", "Manifold temp", Quantity.TEMPERATURE, 0.0, 200.0, 0, category = "Temperatures") { a(it) - 40 })
         add(PidDef(0x8D, "Throttle position G", "Throttle sensor G", Quantity.PERCENT, 0.0, 100.0, 0) { a(it) * 100 / 255 })
         add(PidDef(0x9D, "Engine fuel rate (mass)", "Fuel mass rate", Quantity.AIRFLOW, 0.0, 20.0, 2, category = "Fuel") { ab(it) * 0.02 })
         add(PidDef(0xA2, "Cylinder fuel rate", "Fuel per cylinder", Quantity.NONE, 0.0, 200.0, 1, category = "Fuel") { ab(it) / 32 })
         add(PidDef(0xA4, "Transmission gear", "Gear", Quantity.COUNT, 0.0, 10.0, 0, category = "Status") { (it[1] shr 4).toDouble() })
         add(PidDef(0x8E, "Engine friction torque", "Friction torque", Quantity.PERCENT, -125.0, 130.0, 0) { a(it) - 125 })
-        add(PidDef(0xA6, "Odometer", "Odometer", Quantity.DISTANCE, 0.0, 999999.0, 1, slow = true, category = "Status") {
+        add(PidDef(0xA6, "Odometer", "Odometer", Quantity.DISTANCE, 0.0, 999999.0, 1, category = "Status") {
             (it[0].toLong() shl 24 or (it[1].toLong() shl 16) or (it[2].toLong() shl 8) or it[3].toLong()) / 10.0
         })
     }

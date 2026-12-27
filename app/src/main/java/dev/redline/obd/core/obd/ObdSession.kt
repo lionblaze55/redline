@@ -190,13 +190,16 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         // Re-parse the probe now we know the header layout.
         val firstMsgs = (ResponseParser.parse(probe, protocol, headers) as? ParseResult.Ok)?.messages.orEmpty()
         var perEcu = ResponseParser.decodeSupported(firstMsgs, 0x00)
-        // The first reply after a bus wake-up sometimes arrives cut short: enough to show the car is
-        // there, not enough to hold its sensor list. Ask again before believing a car has no sensors.
-        var again = 0
-        while (perEcu.values.all { it.isEmpty() } && again++ < 3) {
-            log("The car's sensor list came back incomplete; asking again")
-            delay(300)
-            perEcu = ResponseParser.decodeSupported(okMessages(tryCmd("0100", requestTimeout * 2) ?: continue), 0x00)
+        // An engine computer that is still starting up (key just turned, engine cranking) can answer
+        // before its sensor list is ready. Wait for the list; without it there is nothing to show.
+        val giveUp = System.currentTimeMillis() + SENSOR_LIST_WAIT_MS
+        while (perEcu.values.all { it.isEmpty() }) {
+            if (System.currentTimeMillis() > giveUp) throw ObdException(
+                "The car answered but didn't say which sensors it has. Switch the ignition off and on, then connect again.")
+            progress("Waiting for the car's sensor list")
+            log("The car's sensor list isn't ready; asking again")
+            delay(sensorListRetryMs)
+            tryCmd("0100", requestTimeout * 2)?.let { perEcu = ResponseParser.decodeSupported(okMessages(it), 0x00) }
         }
         primaryEcu = perEcu.maxByOrNull { it.value.size }?.key
         val ecus = perEcu.keys.toList()
@@ -214,15 +217,6 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
             base += 0x20
         }
         supported = all.filter { it % 0x20 != 0 }.toSet()
-        if (supported.isEmpty()) {
-            // Still no list. Ask for the common sensors one by one and keep the ones that answer.
-            progress("Finding sensors one by one")
-            log("No sensor list from the car; trying the common sensors one at a time")
-            if (primaryEcu == null) primaryEcu = firstMsgs.firstOrNull()?.ecu
-            supported = COMMON_PIDS.filter { pid ->
-                tryCmd("01%02X".format(pid), requestTimeout)?.let { ResponseParser.decodePidReplies(okMessages(it), 1, primaryEcu).containsKey(pid) } == true
-            }.toSet()
-        }
         log("Supported PIDs: ${supported.sorted().joinToString(" ") { "%02X".format(it) }}")
 
         // The speed-ups below only work on 11-bit CAN, and each is verified rather than assumed: plenty
@@ -286,10 +280,8 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         return AdapterInfo(version, description, stn, protocol, ecus, primaryEcu, supported, multiPid, responseCount, voltage, timing)
     }
 
-    private companion object {
-        /** What nearly every engine reports, for a car that won't say which sensors it has. */
-        val COMMON_PIDS = listOf(0x04, 0x05, 0x06, 0x07, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x14, 0x15, 0x2F, 0x33, 0x42, 0x46)
-    }
+    private companion object { const val SENSOR_LIST_WAIT_MS = 10_000L }
+    internal var sensorListRetryMs = 500L
 
     /** Ask for PID 0100 (supported PIDs 01-20) and return the raw reply only if a valid 41 00 came back. */
     private suspend fun probe0100(timeout: Long): String? {

@@ -4,6 +4,15 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+### Changed
+- One polling rule for every car, old or new. Engine speed, road speed and airflow are read most often, then the gauges on screen, then everything else that's being recorded, and a sensor whose value is moving goes ahead of one that isn't. This replaces the separate rules for slow sensors, off-screen sensors, custom sensors and older cars.
+- Exported drive logs hold every reading, up to 20 rows a second. Before, they were cut down to four rows a second, which threw readings away on modern cars.
+- A car that's still starting up when Redline connects is given up to 10 seconds to say which sensors it has, instead of Redline guessing.
+- Battery voltage is read every 4 seconds everywhere, which leaves more room for the engine sensors.
+
+### Fixed
+- Recording slowed down whenever no gauges were on screen, for example with Settings open.
+
 ## [0.5.8] - 2026-12-26
 
 ### Changed

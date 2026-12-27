@@ -6,26 +6,17 @@ import dev.redline.obd.core.obd.Calculated
 import dev.redline.obd.core.obd.Pids
 
 /**
- * What one poll cycle should ask the car for: [fast] PIDs every cycle, [slow] ones (fuel level,
- * ambient temperature...) every eighth cycle, [customs] every second cycle, and a few [background]
- * ones in rotation while recording.
+ * Which sensors are wanted right now: [screen] ones somebody is looking at (or that an alert or a
+ * calculated value needs), and [rest], everything else the car has, which is read too while a drive
+ * is being recorded so the log holds all of it. [PollScheduler] decides the order.
  *
  * Kept apart from ObdManager because it is pure: the same inputs always give the same plan, which
  * makes "why is this sensor (not) being read?" something a unit test can answer.
  */
-class PollPlan(
-    val fast: List<Int>, val slow: List<Int>, val customs: List<CustomPid>,
-    /**
-     * While a drive is being recorded: every other sensor the car has, so the log holds all of them
-     * and not only what happened to be on screen. [Rotation] decides which of them get
-     * the spare room in each cycle.
-     */
-    val background: List<Int> = emptyList(),
-) {
-    companion object {
-        /** Read on every recorded drive whatever is on screen, so every log has the basics. */
-        private val CORE = listOf(0x0C, 0x0D, 0x05, 0x04, 0x11)
+class PollPlan(val screen: List<Int>, val customs: List<CustomPid>, val rest: List<Int>) {
+    val pids: Set<Int> = (screen + rest).toSet()
 
+    companion object {
         /**
          * Work out which PIDs to request.
          *
@@ -36,11 +27,8 @@ class PollPlan(
          * speed-density). PIDs the car didn't report in [supported] are dropped, so no time is wasted
          * on NO DATA replies.
          *
-         * Two things are read even when off screen: sensors with an enabled alert in [alerts]
-         * (otherwise the alert couldn't fire; CAN signals excepted, since listening for those replaces
-         * polling), and, while [recording], the core set plus whatever fuel use is worked out from, so
-         * a drive's fuel figure covers the whole drive. While recording, every remaining sensor the
-         * car supports goes in [background].
+         * Sensors with an enabled alert in [alerts] count as on screen, otherwise the alert couldn't
+         * fire (CAN signals excepted, since listening for those replaces polling).
          */
         fun of(keys: Set<String>, supported: Set<Int>, customs: List<CustomPid>, alerts: List<AlertRule>, recording: Boolean): PollPlan {
             val wanted = LinkedHashSet<Int>()
@@ -60,83 +48,92 @@ class PollPlan(
                     k in Calculated.NEEDS_FUEL || k.startsWith("trip.") -> { needFuel(); wanted += 0x0D }
                 }
             }
-            if (recording) { wanted += CORE; needFuel() }
-            // Airflow is asked for straight after RPM. Boost, power and fuel are worked out from the two
-            // together, and on a slow K-line car readings taken half a second apart don't describe the
-            // same moment when the revs are changing.
-            if (0x0C in wanted && 0x10 in wanted) { wanted.remove(0x10); wanted.remove(0x0C); wanted += 0x0C; wanted += 0x10 }
-            val usable = wanted.filter { it in supported }
-            val slow = usable.filter { Pids.byPid[it]?.slow == true }
-            val background = if (recording) supported.filter { it in Pids.byPid && it !in wanted }.sorted() else emptyList()
-            return PollPlan(usable - slow.toSet(), slow, customs.filter { it.key in all }, background)
-        }
-
-        /**
-         * Engine speed and airflow. On a car that answers one sensor per request these two are read
-         * every cycle and everything else takes turns, see [Rotation].
-         */
-        val LEAD = listOf(0x0C, 0x10)
-
-        /**
-         * How many background sensors one cycle can carry when [foreground] sensors are already in it.
-         * A car that answers several sensors per request ([maxBatch] > 1) has free seats in its last
-         * request, which cost nothing, and gets at least a few more. A car that answers one at a time
-         * gets one a cycle.
-         */
-        fun backgroundBudget(foreground: Int, maxBatch: Int): Int =
-            if (maxBatch > 1) ((maxBatch - foreground % maxBatch) % maxBatch).let { free -> if (free >= 2) free else free + maxBatch }
-            else 1
-
-        /**
-         * Split [pids] into requests of up to [max] (at most six, the CAN limit). PIDs whose reply
-         * length isn't known go one per request, because a combined reply couldn't be split.
-         */
-        fun batches(pids: List<Int>, max: Int): List<List<Int>> {
-            val known = pids.filter { Pids.dataLength(it) != null }
-            return known.chunked(max.coerceIn(1, 6)) + (pids - known.toSet()).map { listOf(it) }
+            val screen = wanted.filter { it in supported }
+            val rest = if (recording) supported.filter { it in Pids.byPid && it !in wanted }.sorted() else emptyList()
+            return PollPlan(screen, customs.filter { it.key in all }, rest)
         }
     }
 }
 
 /**
- * Decides whose turn it is when there isn't time to read every sensor in every cycle, giving more
- * turns to the sensors that are actually changing.
- *
- * Every sensor starts equal. Each time one is read, its turn comes round sooner if the value moved
- * (throttle, fuel trim, timing, oxygen sensors while driving) and later if it didn't (coolant once
- * warm, fuel level, barometric pressure), up to [maxInterval] times less often. Nobody has to say
- * which is which, and it adapts as conditions change: coolant temperature is busy during warm-up
- * and quiet afterwards.
- *
- * Used twice. While recording, for the sensors nobody is looking at, so the log gets all of them.
- * And on older cars that answer one sensor per request (about three readings a second in total),
- * for the gauges on screen too: engine speed and airflow are read every cycle and the rest take
- * turns, so a steady coolant gauge doesn't hold up the rev counter.
+ * One request to the car: either up to six standard PIDs, or one custom PID. [halfPair] is set when
+ * engine speed was asked for on its own and airflow comes in the next request: nothing should be
+ * calculated from the two until then.
  */
-class Rotation(private val maxInterval: Int = 8) {
+class PollRequest(val pids: List<Int>, val custom: CustomPid? = null, val halfPair: Boolean = false)
+
+/**
+ * Decides what the next request asks for. One rule for every car: each sensor has an interval, and
+ * the sensor that has waited longest compared with its interval goes first.
+ *
+ *  - Engine speed with airflow, and road speed, have the shortest interval. Boost, power, fuel and
+ *    distance are all worked out from them. Airflow always goes with engine speed (in the same
+ *    request, or the very next one), because boost worked out from readings taken a second apart
+ *    is wrong whenever the revs are changing.
+ *  - Other sensors on screen come next, then the ones that are only being recorded.
+ *  - A sensor whose value isn't changing waits up to [MAX_BACKOFF] times longer, until it moves. So
+ *    a warm coolant gauge doesn't hold up the throttle, and nobody has to list which sensors are slow.
+ *
+ * A modern car answers up to six sensors per request, so nearly everything is read several times a
+ * second. An older one answers one at a time, and the same rule shares out its three or four
+ * readings a second.
+ */
+class PollScheduler {
     private var turn = 0L
-    private val due = HashMap<Int, Long>()
-    private val interval = HashMap<Int, Int>()
-    private val last = HashMap<Int, Double>()
+    private var airNext: Int? = null
+    private val asked = HashMap<String, Long>()
+    private val backoff = HashMap<String, Int>()
+    private val last = HashMap<String, Double>()
 
-    /** The [n] sensors from [pids] whose turn is nearest. Always fills the room there is. */
-    fun pick(pids: List<Int>, n: Int): List<Int> {
-        if (pids.isEmpty() || n <= 0) return emptyList()
+    /** The next request, holding up to [max] sensors. Null if nothing is wanted. */
+    fun next(plan: PollPlan, max: Int): PollRequest? {
         turn++
-        return pids.sortedWith(compareBy({ due[it] ?: 0L }, { it })).take(n).onEach {
-            // Until its reading comes back, assume the slowest rate, so one that never answers doesn't hog a seat.
-            due[it] = turn + (interval[it] ?: 1)
+        val air = AIRFLOW.firstOrNull { it in plan.pids && RPM in plan.pids }
+        airNext?.let { airNext = null; if (it == air) return PollRequest(listOf(it)) }
+        class Item(val key: String, val pid: Int, val custom: CustomPid?, interval: Int) {
+            val urgency = asked[key]?.let { (turn - it).toDouble() / interval } ?: Double.MAX_VALUE
         }
+        fun pid(pid: Int, base: Int): Item {
+            val key = key(pid)
+            return Item(key, pid, null, if (pid in LEAD) 1 else base * (backoff[key] ?: 1))
+        }
+        val items = (plan.screen.map { pid(it, ON_SCREEN) } +
+            plan.customs.map { Item(it.key, 0, it, ON_SCREEN * (backoff[it.key] ?: 1)) } +
+            plan.rest.map { pid(it, RECORDED) }).filter { it.custom != null || it.pid != air }.sortedByDescending { it.urgency }
+        val first = items.firstOrNull() ?: return null
+        // A custom PID, or one whose reply length isn't known, can't share a request.
+        fun alone(i: Item) = i.custom != null || Pids.dataLength(i.pid) == null
+        val room = max.coerceIn(1, 6)
+        var chosen = if (alone(first)) listOf(first) else items.filterNot(::alone).take(room)
+        val withAir = air != null && chosen.any { it.pid == RPM }
+        if (withAir && room > 1) chosen = chosen.filter { it.pid == RPM } + chosen.filter { it.pid != RPM }.take(room - 2)
+        for (i in chosen) asked[i.key] = turn
+        if (first.custom != null) return PollRequest(emptyList(), first.custom)
+        val pids = chosen.map { it.pid }
+        if (!withAir) return PollRequest(pids)
+        if (room > 1) return PollRequest(pids + air!!)
+        airNext = air
+        return PollRequest(pids, halfPair = true)
     }
 
-    /** The reading that came back for [pid]; null if the car didn't answer for it. */
-    fun result(pid: Int, value: Double?) {
-        val moved = value != null && last[pid].let { it == null || it != value }
-        if (value != null) last[pid] = value
-        val next = if (moved) 1 else minOf((interval[pid] ?: 1) * 2, maxInterval)
-        interval[pid] = next
-        due[pid] = turn + next
+    /** The reading that came back for [key]; null if the car didn't answer for it. */
+    fun result(key: String, value: Double?) {
+        val moved = value != null && last[key] != value
+        if (value != null) last[key] = value
+        backoff[key] = if (moved) 1 else minOf((backoff[key] ?: 1) * 2, MAX_BACKOFF)
     }
 
-    fun reset() { turn = 0; due.clear(); interval.clear(); last.clear() }
+    fun reset() { turn = 0; airNext = null; asked.clear(); backoff.clear(); last.clear() }
+
+    companion object {
+        private const val RPM = 0x0C
+        /** Engine speed and road speed. */
+        val LEAD = listOf(RPM, 0x0D)
+        /** What goes with engine speed: the airflow meter, or manifold pressure on cars without one. */
+        private val AIRFLOW = listOf(0x10, 0x0B)
+        private const val ON_SCREEN = 2
+        private const val RECORDED = 3
+        private const val MAX_BACKOFF = 4
+        fun key(pid: Int) = "01.%02X".format(pid)
+    }
 }

@@ -212,11 +212,11 @@ class FeaturesTest {
             mapOf("a" to (steady to FloatArray(60) { 1f }), "b" to (patchy to FloatArray(20) { 2f })),
         )
         val out = java.io.File(dir, "o.csv")
-        dev.redline.obd.core.data.SessionStore(dir).exportWide(data, out, listOf(Triple("a", "A", { x: Double -> x }), Triple("b", "B", { x: Double -> x })), stepMs = 1000)
+        dev.redline.obd.core.data.SessionStore(dir).exportWide(data, out, listOf(Triple("a", "A", { x: Double -> x }), Triple("b", "B", { x: Double -> x })))
         val rows = out.readLines().drop(1).map { it.split(',') }
         // The same export with details of the drive: comment lines first, then the same table.
         val labelled = java.io.File(dir, "l.csv")
-        dev.redline.obd.core.data.SessionStore(dir).exportWide(data, labelled, listOf(Triple("a", "A", { x: Double -> x })), stepMs = 1000,
+        dev.redline.obd.core.data.SessionStore(dir).exportWide(data, labelled, listOf(Triple("a", "A", { x: Double -> x })),
             info = listOf("Car" to "2008 Toyota Matrix", "VIN" to ""))
         assertEquals(listOf("# Car: 2008 Toyota Matrix", "time_s,\"A\""), labelled.readLines().take(2))
         assertEquals("2.000", rows[9][2]); assertEquals("2.000", rows[13][2])

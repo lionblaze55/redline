@@ -37,9 +37,9 @@ Appending a digit to a request (`010C1`) tells the adapter how many replies to e
 
 On K-line and J1850 cars it matters more: every request is a single PID, and the adapter's wait after each reply is most of the time a reading takes. Redline uses the shortcut there when exactly one computer answered at connect (with two, stopping after the first reply would lose the other). It times a request with and without the digit and writes both figures to the adapter log, so you can see what it gained. If the adapter doesn't support the digit and **Adaptive timing** is at its default, Redline tries `ATAT2` instead, keeps it only if three test requests in a row are answered, and logs the result.
 
-Even so, such a car gives three or four readings a second in total, so Redline doesn't read every gauge in every cycle. Engine speed and airflow are read each time; two more on-screen sensors and one off-screen sensor take turns, and a sensor whose value is moving gets its turn sooner than one that's sitting still. The time per reading measured at connect is also written into the drive log, on the `# Protocol:` line of an exported CSV.
+Even so, such a car gives three or four readings a second in total. How they're shared out is described under [Drive logs](Drive-Logs.md#what-gets-recorded). The time per reading measured at connect is also written into the drive log, on the `# Protocol:` line of an exported CSV.
 
-If the car's reply to "which sensors do you have" arrives cut short, Redline asks again up to three times. If it never gets a list, it asks for the common sensors one at a time and uses the ones that answer.
+A car that is still starting up (key just turned, engine cranking) can answer before its list of sensors is ready. Redline waits up to 10 seconds for the list, and says so if it never comes.
 
 ## Multi-PID requests
 

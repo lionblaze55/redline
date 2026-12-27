@@ -16,7 +16,7 @@ Redline is a single-module Android app written in Kotlin with Jetpack Compose. T
 │ Integrations, UpdateChecker: the Android-facing helpers      │
 ├──────────────────────────────────────────────────────────────┤
 │ core/ObdManager   connection lifecycle, polling, live values │
-│ core/PollPlan     which PIDs to ask for each cycle           │
+│ core/PollPlan     which PIDs are wanted, and whose turn it is│
 │ core/obd          ObdSession, ResponseParser, Pids, Glossary,│
 │                   Dtc, Monitors, J1939, Expression           │
 │ core/elm          ElmConnection: command/response framing    │
@@ -37,7 +37,7 @@ The rule that keeps this maintainable: **nothing in `core/` depends on Compose o
 3. **ObdSession** speaks OBD on top of that: initialisation, protocol detection, supported PID discovery, batched Mode 01 requests, trouble codes, Mode 02/05/06/09, the module scan, custom PIDs, J1939 and CAN monitoring.
 4. **ResponseParser** turns raw adapter output into one `EcuMessage` per ECU, with headers, ISO-TP framing and checksums removed.
 5. **Pids** decodes each PID's bytes into a value in canonical metric units.
-6. **ObdManager** runs the poll loop. Screens call `subscribe(owner, keys)` with the value keys they display; each cycle `PollPlan` works out the minimal set of requests, and the manager decodes the replies, derives calculated values, checks alert rules, writes to the drive log, and publishes `values: StateFlow<Map<String, Double>>`.
+6. **ObdManager** runs the poll loop. Screens call `subscribe(owner, keys)` with the value keys they display; `PollPlan` works out which sensors that needs, `PollScheduler` picks what each request asks for, and the manager decodes the replies, derives calculated values, checks alert rules, writes to the drive log, and publishes `values: StateFlow<Map<String, Double>>`.
 7. **Compose screens** collect `values` and convert to display units with `UnitFormatter` at the last moment.
 
 ## Where things live
@@ -54,7 +54,7 @@ Paths are relative to `app/src/main/java/dev/redline/obd/`. Each file starts wit
 | `PhoneSensors.kt` | GPS, barometer and accelerometer as live values. |
 | `AlertPlayer.kt`, `AutoStartReceiver.kt`, `LiveWidget.kt`, `Integrations.kt` | Alert sounds, starting with the car's Bluetooth, the widget, the Tasker broadcast and HTTP upload. |
 | `core/ObdManager.kt` | One connection from start to finish: connect and reconnect, the poll loop, calculated values and the trip computer, when a drive starts and ends, replay. |
-| `core/PollPlan.kt` | Which PIDs one poll cycle asks for, and `Rotation`, which decides whose turn it is when a cycle can't hold every sensor: off-screen sensors while recording, and on-screen ones too on cars that answer one sensor per request. Pure, so it's unit-tested directly. |
+| `core/PollPlan.kt` | `PollPlan`: which sensors are wanted right now. `PollScheduler`: what the next request asks for, with one rule for every car. Pure, so both are unit-tested directly. |
 | `core/obd/Pids.kt` | Every standard PID and calculated value: key, name, gauge label, unit, range, formula. |
 | `core/obd/Glossary.kt` | The plain-language explanation shown when a gauge is tapped. |
 | `core/obd/ObdSession.kt`, `ResponseParser.kt` | Talking OBD to the car, and turning raw adapter output into messages. |
@@ -115,5 +115,5 @@ See [Building and testing](Building-and-Testing.md).
 - **No DI framework, no database.** The app has one connection and a few kinds of saved data. Constructor parameters and SharedPreferences are enough, and anyone can follow them.
 - **The simulator is a real ELM327 emulation**, not a fake repository. Tests exercise the same code paths as real hardware, including timeouts, framing and protocol quirks.
 - **Speed-ups are tested, not assumed.** Multi-PID requests, physical addressing and the response-count shortcut are each verified with a real request at connect time, because many clones accept commands they don't implement.
-- **Only what's on screen is polled.** OBD buses are slow (a K-line car manages three or four readings a second), so polling everything would make every gauge sluggish.
+- **One polling rule for every car.** Each sensor has an interval, and whichever has waited longest compared with its interval is asked for next. Important and changing sensors have short intervals. A modern car that answers six sensors per request and a K-line car that manages three or four readings a second run the same code; there are no lists of slow sensors and no per-protocol cycles. When no drive is being recorded, only what's on screen is polled.
 - **No bundled third-party PID lists or DBC files.** Users import their own, which keeps licensing simple.

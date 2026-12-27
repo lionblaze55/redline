@@ -6,9 +6,7 @@ A drive starts when Redline connects to a running car and ends when the car is s
 
 ## What gets recorded
 
-- Every sensor the car has. On a modern car what's on screen is read every cycle; on an older car that answers one sensor at a time, engine speed and airflow are read every cycle and the other gauges take turns, the changing ones first. The rest share whatever room each cycle has to spare, and Redline gives more of that room to the sensors that are changing (fuel trim, timing, oxygen sensors) than to the ones that aren't (fuel level, distance counters). On a modern car every sensor gets a reading every second or two; on an old K-line car the busy ones every few seconds and the quiet ones every 20 to 30.
-- A core set that is always read every cycle while recording, whatever is on screen: RPM, speed, coolant temperature, engine load and throttle position.
-- Whatever your car needs for working out fuel use: its fuel-rate sensor, or airflow, or manifold pressure and intake temperature. This keeps the fuel total right whatever is on screen.
+- Every sensor the car has, whatever is on screen. Engine speed, road speed and airflow are read most often, then the sensors on screen, then the rest. A sensor whose value is changing is read more often than one that isn't. On a modern car that means most sensors several times a second or close to it; a 1998 Volvo, which gives about four readings a second in total, gets engine speed a little faster than every second and a half and the other moving sensors every three to five seconds.
 - Calculated values (boost, economy, power...) and the trip figures.
 - GPS position, speed and altitude, if **Log GPS with every drive** is on and the location permission is granted.
 - G-meter values, if **G-meter from the accelerometer** is on.
@@ -46,7 +44,7 @@ In the list, tap **Select** or long-press a drive. Tap drives to tick them, or *
 
 ## CSV export format
 
-The exported file starts with a few lines about the drive, each beginning with `#`: the car, its VIN if it reports one, when the drive started, the adapter and the protocol. Then comes the table, with one row every 0.25 seconds and one column per sensor, in your display units, with the unit in the column header:
+The exported file starts with a few lines about the drive, each beginning with `#`: the car, its VIN if it reports one, when the drive started, the adapter and the protocol. Then comes the table, with one column per sensor, in your display units, and the unit in the column header. There is a new row whenever something new was read, up to 20 a second, so the file holds every reading. Between readings a sensor's last value is repeated:
 
 ```
 # Car: 2008 Toyota Matrix
@@ -55,7 +53,7 @@ The exported file starts with a few lines about the drive, each beginning with `
 # Protocol: ISO 15765-4 CAN (11 bit, 500 kbaud)
 time_s,"Engine speed (rpm)","Vehicle speed (mph)","Boost / vacuum (psi)"
 0.00,812.000,0.000,-10.200
-0.25,815.000,0.000,-10.150
+0.15,815.000,0.000,-10.150
 ...
 ```
 

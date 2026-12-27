@@ -6,6 +6,7 @@
 package dev.redline.obd
 
 import dev.redline.obd.core.PollPlan
+import dev.redline.obd.core.PollScheduler
 import dev.redline.obd.core.data.AlertRule
 import dev.redline.obd.core.perf.LiveTerrain
 import dev.redline.obd.core.perf.SpeedometerError
@@ -23,70 +24,87 @@ class LogicTest {
         PollPlan.of(keys, supported, emptyList(), alerts, recording)
 
     @Test fun `only what is on screen is polled, and only if the car has it`() {
-        val p = plan(setOf("01.0C", "01.05", "01.5C"))
-        assertEquals(listOf(0x0C), p.fast)
-        assertEquals("coolant changes slowly; oil temperature isn't supported", listOf(0x05), p.slow)
+        assertEquals("oil temperature isn't supported", listOf(0x0C, 0x05), plan(setOf("01.0C", "01.05", "01.5C")).screen)
+        assertTrue(plan(emptySet()).pids.isEmpty())
     }
 
     @Test fun `calculated values pull in their inputs from the best source the car has`() {
-        assertEquals(setOf(0x10, 0x0D), plan(setOf("calc.economy")).fast.toSet())
-        assertEquals("the fuel-rate PID wins over airflow", setOf(0x5E, 0x0D), plan(setOf("calc.economy"), car + 0x5E).fast.toSet())
+        assertEquals(setOf(0x10, 0x0D), plan(setOf("calc.economy")).pids)
+        assertEquals("the fuel-rate PID wins over airflow", setOf(0x5E, 0x0D), plan(setOf("calc.economy"), car + 0x5E).pids)
         // No airflow sensor: speed-density needs manifold pressure, RPM and intake temperature.
-        val noMaf = plan(setOf("calc.power"), setOf(0x0B, 0x0C, 0x0F))
-        assertEquals(setOf(0x0B, 0x0C, 0x0F), (noMaf.fast + noMaf.slow).toSet())
+        assertEquals(setOf(0x0B, 0x0C, 0x0F), plan(setOf("calc.power"), setOf(0x0B, 0x0C, 0x0F)).pids)
     }
 
     @Test fun `alerts and recording keep sensors read while off screen`() {
         val alert = listOf(AlertRule("a", "01.05", above = true, threshold = 110.0), AlertRule("off", "01.0F", true, 60.0, enabled = false))
-        assertEquals(listOf(0x05), plan(emptySet(), alerts = alert).slow)
-        val rec = plan(emptySet(), recording = true)
-        assertTrue((rec.fast + rec.slow).containsAll(listOf(0x0C, 0x0D, 0x05, 0x04, 0x11, 0x10)))
-        assertTrue(plan(emptySet()).let { it.fast.isEmpty() && it.slow.isEmpty() })
+        assertEquals(listOf(0x05), plan(emptySet(), alerts = alert).screen)
+        assertEquals("a recorded drive holds everything", car, plan(setOf("01.0C"), recording = true).pids)
     }
 
-    @Test fun `while recording, every other sensor the car has is wanted in the background`() {
-        assertTrue("nothing extra when not recording", plan(setOf("01.0C")).background.isEmpty())
-        // On screen or core: RPM, speed, coolant, load, throttle, airflow, intake temp. The rest are background.
-        assertEquals(listOf(0x2F, 0x44), plan(setOf("01.0C", "01.0F"), recording = true).background)
-    }
-
-    @Test fun `spare room in a cycle goes to background sensors`() {
-        assertEquals("one at a time: one a cycle", 1, PollPlan.backgroundBudget(5, 1))
-        assertEquals(1, PollPlan.backgroundBudget(6, 1))
-        assertEquals(1, PollPlan.backgroundBudget(1, 1))
-        assertEquals("five on screen leaves one free seat, so add a request", 7, PollPlan.backgroundBudget(5, 6))
-        assertEquals("three free seats cost nothing", 3, PollPlan.backgroundBudget(3, 6))
-        assertEquals(6, PollPlan.backgroundBudget(6, 6))
-    }
-
-    @Test fun `background sensors that change are read more often than ones that don't`() {
-        val s = dev.redline.obd.core.Rotation()
-        val pids = listOf(0x06, 0x0E, 0x2F, 0x31) // trim and timing move; fuel level and distance don't
-        val reads = HashMap<Int, Int>()
-        var n = 0
-        repeat(200) {
-            for (pid in s.pick(pids, 1)) {
-                reads[pid] = (reads[pid] ?: 0) + 1
-                s.result(pid, if (pid == 0x06 || pid == 0x0E) (n++).toDouble() else 42.0)
+    /** Runs the scheduler for [requests] requests and returns how often each sensor was read. */
+    private fun reads(p: PollPlan, max: Int, requests: Int, moving: Set<Int>, dead: Set<Int> = emptySet()): Map<Int, Int> {
+        val s = PollScheduler(); var n = 0.0
+        val out = HashMap<Int, Int>()
+        repeat(requests) {
+            for (pid in s.next(p, max)!!.pids) {
+                out[pid] = (out[pid] ?: 0) + 1
+                s.result(PollScheduler.key(pid), if (pid in dead) null else if (pid in moving) n++ else 42.0)
             }
         }
-        assertEquals(200, reads.values.sum())
-        assertTrue("every sensor is still read: $reads", pids.all { (reads[it] ?: 0) >= 10 })
-        assertTrue("moving ones several times as often: $reads", reads[0x06]!! > 3 * reads[0x2F]!! && reads[0x0E]!! > 3 * reads[0x31]!!)
-        // A sensor that starts moving gets its share back.
-        val before = reads[0x2F]!!
-        repeat(40) { for (pid in s.pick(pids, 1)) { reads[pid] = reads[pid]!! + 1; s.result(pid, (n++).toDouble()) } }
-        assertTrue(reads[0x2F]!! - before >= 8)
-        // One that never answers doesn't hold up the rest.
-        val t = dev.redline.obd.core.Rotation()
-        val got = (1..40).flatMap { t.pick(listOf(1, 2), 1).onEach { p -> t.result(p, if (p == 1) null else it.toDouble()) } }
-        assertTrue(got.count { it == 2 } > 25)
+        return out
     }
 
-    @Test fun `requests hold at most six sensors, and unknown lengths go alone`() {
-        val b = PollPlan.batches(listOf(0x04, 0x05, 0x0C, 0x0D, 0x0F, 0x10, 0x11, 0xEE), 9)
-        assertEquals(listOf(6, 1, 1), b.map { it.size })
-        assertEquals(listOf(0xEE), b.last())
+    /** The sensors a 1998 Volvo S70 has, and the ones that move while driving. */
+    private val volvo = setOf(0x04, 0x05, 0x06, 0x07, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x14, 0x15)
+    private val driving = setOf(0x04, 0x06, 0x0C, 0x0D, 0x0E, 0x10, 0x11, 0x14, 0x15)
+    private val dash = setOf("01.0C", "01.0D", "01.05", "calc.boostest", "calc.economy")
+
+    @Test fun `a car that answers one sensor at a time still gets a quick rev counter and a full log`() {
+        val r = reads(plan(dash, volvo, recording = true), max = 1, requests = 400, moving = driving)
+        println("S70, share of readings: " + r.toSortedMap().map { (k, v) -> "%02X every %.1f".format(k, 400.0 / v) })
+        assertEquals("every sensor the car has is read", volvo, r.keys)
+        assertTrue("engine speed at least every 6th reading: $r", r[0x0C]!! >= 400 / 6)
+        assertTrue("no sensor waits longer than 80 readings: $r", r.values.min() >= 400 / 80)
+        assertTrue("moving sensors before still ones: $r", r[0x0E]!! > 2 * r[0x07]!!)
+    }
+
+    @Test fun `airflow always goes with engine speed`() {
+        val p = plan(dash, volvo, recording = true)
+        val one = PollScheduler(); var n = 0.0
+        val order = (1..300).map { one.next(p, 1)!!.also { r -> r.pids.forEach { one.result(PollScheduler.key(it), if (it in driving) n++ else 42.0) } } }
+        for (i in 0 until 299) if (order[i].pids == listOf(0x0C)) {
+            assertTrue("nothing is calculated until airflow is in", order[i].halfPair)
+            assertEquals(listOf(0x10), order[i + 1].pids)
+        }
+        val six = PollScheduler()
+        repeat(50) { val r = six.next(p, 6)!!; assertEquals(0x0C in r.pids, 0x10 in r.pids); assertFalse(r.halfPair); assertTrue(r.pids.size <= 6) }
+        // No airflow meter: manifold pressure goes with it instead.
+        val map = PollScheduler(); val q = plan(setOf("calc.power"), setOf(0x0B, 0x0C, 0x0F))
+        assertTrue((1..9).map { map.next(q, 1)!!.pids.single() }.zipWithNext().all { (a, b) -> a != 0x0C || b == 0x0B })
+    }
+
+    @Test fun `a modern car gets the important sensors in most requests`() {
+        val many = (0x04..0x1F).filter { dev.redline.obd.core.obd.Pids.dataLength(it) != null }.toSet() + volvo
+        val r = reads(plan(dash, many, recording = true), max = 6, requests = 100, moving = driving)
+        for (lead in listOf(0x0C, 0x0D, 0x10)) assertTrue("$lead: $r", r[lead]!! >= 66)
+        assertEquals(many.filter { it in dev.redline.obd.core.obd.Pids.byPid }.toSet(), r.keys)
+        assertTrue("requests are full: $r", r.values.sum() >= 595)
+    }
+
+    @Test fun `a sensor that never answers doesn't hold up the rest`() {
+        val r = reads(plan(emptySet(), setOf(0x04, 0x0E), recording = true), max = 1, requests = 100, moving = setOf(0x0E), dead = setOf(0x04))
+        assertTrue("$r", r[0x0E]!! > 70)
+    }
+
+    @Test fun `sensors with an unknown reply length and custom PIDs go alone`() {
+        val c = dev.redline.obd.core.data.CustomPid("x", "X", "X", "221940", "", "A", 0.0, 1.0, "")
+        val p = PollPlan(listOf(0x0C, 0x0D, 0x04, 0xEE), listOf(c), emptyList())
+        val s = PollScheduler()
+        val got = (1..12).map { s.next(p, 6)!! }
+        assertTrue(got.any { it.pids == listOf(0xEE) })
+        assertTrue(got.any { it.custom == c && it.pids.isEmpty() })
+        assertTrue(got.all { it.pids.size == 1 || 0xEE !in it.pids })
+        assertNull(s.next(PollPlan(emptyList(), emptyList(), emptyList()), 6))
     }
 
     @Test fun `speedometer error counts only steady readings above town speed`() {
@@ -127,11 +145,6 @@ class LogicTest {
         assertEquals(101.3, dev.redline.obd.core.perf.SpeedDensity.airPressureKpa(0.0), 0.1)
         assertEquals(97.9, dev.redline.obd.core.perf.SpeedDensity.airPressureKpa(290.0), 0.2) // about 950 ft
         assertEquals(84.6, dev.redline.obd.core.perf.SpeedDensity.airPressureKpa(1500.0), 0.3)
-    }
-
-    @Test fun `airflow is read straight after engine speed`() {
-        val p = plan(setOf("01.10", "01.11", "01.0C", "01.0D", "calc.boostest"))
-        assertEquals(p.fast.indexOf(0x0C) + 1, p.fast.indexOf(0x10))
     }
 
     @Test fun `live terrain counts a climb, and carries it over when the altitude source changes`() {

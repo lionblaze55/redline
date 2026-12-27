@@ -101,8 +101,8 @@ data class SniffedId(val id: Long, val data: IntArray, val count: Int, val hz: F
  *
  * How data flows:
  *  1. Screens call [subscribe] with the metric keys they display ("01.0C" for RPM, "calc.boost", ...).
- *  2. [pollLoop] merges every subscription into a [PollPlan]: which standard PIDs to request, which
- *     are slow-changing (polled every 8th cycle), and which custom PIDs to query.
+ *  2. [pollLoop] merges every subscription into a [PollPlan], the sensors wanted right now, and
+ *     [PollScheduler] picks what each request asks for.
  *  3. Requests are batched (up to six PIDs per request on CAN when the adapter allows it),
  *     decoded through [Pids], and handed to [publish].
  *  4. [publish] updates [values] and per-key [History], feeds the session recorder and checks alerts.
@@ -216,12 +216,7 @@ class ObdManager(
     // When the car's speed was last read, for the speedometer error.
     @Volatile private var obdSpeedMs = 0L
     private val speedometer = SpeedometerError()
-    // Which off-screen sensors get the spare room in each cycle while recording.
-    private val background = Rotation()
-    private var backgroundNow: List<Int> = emptyList()
-    // On a car that answers one sensor per request: which on-screen sensors get a turn this cycle.
-    private val onScreen = Rotation(maxInterval = 4)
-    private var onScreenNow: List<Int> = emptyList()
+    private val scheduler = PollScheduler()
     // Estimated boost with one-sample airflow spikes taken out.
     private val boostEst = SpikeFilter()
 
@@ -502,8 +497,8 @@ class ObdManager(
      * The main loop while connected. Each cycle:
      *  - hands control to the console, bus monitor or DBC listener if one of those is active;
      *  - for J1939 trucks, reads the broadcast PGNs instead of request/response PIDs;
-     *  - otherwise requests the planned PIDs (slow ones every 8th cycle, custom PIDs every 2nd);
-     *  - reads battery voltage from the adapter every 4 s (every 1.5 s if it's on screen);
+     *  - otherwise sends the one request [PollScheduler] says is due next;
+     *  - reads battery voltage from the adapter every 4 s;
      *  - runs [derive] for calculated values.
      * If three requests in a row go unanswered the car is treated as switched off: engine values are
      * cleared and only one probe sensor is asked for until it answers again.
@@ -511,11 +506,12 @@ class ObdManager(
      * it is closed, and both end the loop with an exception so [connect] can reconnect.
      */
     private suspend fun pollLoop(sess: ObdSession) {
-        var cycle = 0L
+        var idle = false
+        var halfPair = false
         var lastVoltage = 0L
         lastTick = System.currentTimeMillis()
         lastCarMs = lastTick; stalled = false
-        background.reset(); onScreen.reset()
+        scheduler.reset()
         // Requests in a row the car hasn't answered, and whether we've decided it has gone quiet
         // (ignition off). While quiet, only one sensor is asked for per cycle, as a probe.
         var unanswered = 0
@@ -562,78 +558,46 @@ class ObdManager(
                 answered(got.isNotEmpty())
             } else {
                 val plan = PollPlan.of(keys, sess.supported, customPids(), alertRules(), recording = recorder != null)
-                livePids = (plan.fast + plan.slow + plan.background).toSet()
-                // While quiet, one sensor is asked for as a probe. Engine speed if nothing else is wanted,
-                // so a parked car with no gauges on screen is still noticed when it starts.
-                onScreenNow = emptyList()
-                val pids = if (quiet) listOf(plan.fast.firstOrNull() ?: plan.slow.firstOrNull() ?: 0x0C)
-                    else if (!sess.multiPid) {
-                        // One sensor per request, a few requests a second in all. Engine speed and airflow
-                        // every cycle; of the rest, two from the screen and one from off it, whichever are
-                        // changing most. Reading everything in turn would leave the rev counter seconds behind.
-                        val lead = plan.fast.filter { it in PollPlan.LEAD }
-                        onScreenNow = onScreen.pick(plan.fast - lead.toSet() + plan.slow, 2)
-                        backgroundNow = background.pick(plan.background, 1)
-                        lead + onScreenNow + backgroundNow
+                livePids = plan.pids
+                // While quiet, one sensor is asked for as a probe, whatever is on screen, so a parked car
+                // is noticed when it starts.
+                val req = if (quiet) PollRequest(listOf(PollScheduler.LEAD.firstOrNull { it in sess.supported } ?: 0x0C))
+                    else scheduler.next(plan, if (sess.multiPid) sess.maxBatch else 1)
+                idle = req == null
+                halfPair = req?.halfPair == true
+                if (req == null) lastCarMs = now0 // nothing to ask for: silence is expected, not a stall
+                else if (req.custom != null) {
+                    val data = sess.queryCustom(req.custom.request, req.custom.header)
+                    val v = data?.let { runCatching { Expression.cached(req.custom.equation).eval(it) }.getOrNull() }
+                    if (data != null) lastCarMs = System.currentTimeMillis()
+                    scheduler.result(req.custom.key, v)
+                    if (v != null) publish(mapOf(req.custom.key to v))
+                } else {
+                    val res = sess.queryPids(req.pids)
+                    answered(res.isNotEmpty())
+                    val out = HashMap<String, Double>()
+                    for (pid in req.pids) {
+                        val v = res[pid]?.let { data -> runCatching { Pids.byPid[pid]?.decode(data) }.getOrNull() }
+                        scheduler.result(PollScheduler.key(pid), v)
+                        if (v != null) out[PollScheduler.key(pid)] = v
                     }
-                    else (plan.fast + if (cycle % 8 == 0L) plan.slow else emptyList()).let { front ->
-                        // Everything else the car has, in whatever room the cycle has to spare, so the
-                        // drive log is complete. The scheduler favours the sensors that are changing.
-                        backgroundNow = background.pick(plan.background, PollPlan.backgroundBudget(front.size, if (sess.multiPid) sess.maxBatch else 1))
-                        front + backgroundNow
-                    }
-                // Nothing to ask for (no gauges on screen): silence is expected, not a stall.
-                if (pids.isEmpty()) lastCarMs = now0
-                if (pids.isNotEmpty()) {
-                    val batches = if (sess.multiPid) PollPlan.batches(pids, sess.maxBatch) else pids.map { listOf(it) }
-                    for (b in batches) {
-                        if (consoleMode || userDisconnect || sniffing) break
-                        val res = sess.queryPids(b)
-                        answered(res.isNotEmpty())
-                        if (quiet) break
-                        val time = System.currentTimeMillis()
-                        val out = HashMap<String, Double>()
-                        for ((pid, data) in res) {
-                            val def = Pids.byPid[pid] ?: continue
-                            val v = runCatching { def.decode(data) }.getOrNull() ?: continue
-                            out[def.key] = v
-                        }
-                        for (pid in b) {
-                            val v = Pids.byPid[pid]?.let { out[it.key] }
-                            if (pid in backgroundNow) background.result(pid, v) else if (pid in onScreenNow) onScreen.result(pid, v)
-                        }
-                        if (out.isNotEmpty()) publish(out, time)
-                        // With many sensors on a slow K-line car one cycle takes many seconds. Keep the trip
-                        // totals ticking inside it, or distance and fuel would come out short.
-                        if (time - lastTick > 1_000) derive()
-                    }
-                }
-                if (plan.customs.isNotEmpty() && cycle % 2 == 0L && !quiet) {
-                    for (c in plan.customs) {
-                        val data = sess.queryCustom(c.request, c.header) ?: continue
-                        lastCarMs = System.currentTimeMillis()
-                        val v = runCatching { Expression.cached(c.equation).eval(data) }.getOrNull() ?: continue
-                        publish(mapOf(c.key to v))
-                        if (System.currentTimeMillis() - lastTick > 1_000) derive()
-                    }
+                    if (out.isNotEmpty() && !quiet) publish(out)
                 }
                 // A sensor that's no longer being asked for would otherwise sit in [values] at its last
                 // reading for ever, on gauges, in the broadcast and on the widget.
                 if (!quiet) dropUnpolled(livePids)
             }
-            if (!sess.isJ1939 && (now0 - lastVoltage > 4_000 || (Calculated.VOLTAGE.key in keys && now0 - lastVoltage > 1_500))) {
+            if (!sess.isJ1939 && now0 - lastVoltage > 4_000) {
                 sess.readVoltage()?.let { publish(mapOf(Calculated.VOLTAGE.key to it)) }
                 lastVoltage = now0
             }
-            derive()
+            if (!halfPair) derive()
 
             if (!(transport?.isOpen ?: false)) throw IllegalStateException("Link closed")
 
-            cycle++
-            // Idle slowly when nothing is on screen; otherwise go straight into the next cycle (the adapter
-            // is the bottleneck).
-            // Parked with the drive saved: ask only every few seconds, to go easy on both batteries.
-            delay(if (quiet && recorder == null && carOffSince == 0L) 3_000 else if (keys.isEmpty() || quiet) 250 else 5)
+            // Otherwise go straight on to the next request: the adapter is the bottleneck. Parked with the
+            // drive saved, ask only every few seconds, to go easy on both batteries.
+            if (quiet && recorder == null && carOffSince == 0L) delay(3_000) else if (quiet || idle) delay(250)
         }
     }
 

@@ -66,19 +66,12 @@ class EndToEndTest {
         assertTrue(s.queryPids(listOf(0x0D)).containsKey(0x0D))
     }
 
-    @Test fun sensorListCutShortIsAskedForAgain() = runBlocking {
+    @Test fun waitsForACarWhoseSensorListIsNotReady() = runBlocking {
         val (s, t) = session(legacy = true)
-        t.shortSensorLists = 1
+        s.sensorListRetryMs = 1
+        t.shortSensorLists = 5
         val info = s.initialize(InitOptions()) {}
-        assertTrue("the second answer was whole", 0x0C in info.supportedPids && info.supportedPids.size > 5)
-    }
-
-    @Test fun carThatNeverGivesItsSensorListIsProbed() = runBlocking {
-        val (s, t) = session(legacy = true)
-        t.shortSensorLists = 99
-        val info = s.initialize(InitOptions()) {}
-        assertTrue("found by asking for each common sensor", 0x0C in info.supportedPids && 0x0D in info.supportedPids)
-        assertTrue(s.queryPids(listOf(0x0C)).containsKey(0x0C))
+        assertTrue("got the whole list in the end", 0x0C in info.supportedPids && info.supportedPids.size > 5)
     }
 
     @Test fun kLineCar() = runBlocking {

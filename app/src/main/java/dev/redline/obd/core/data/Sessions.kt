@@ -207,6 +207,8 @@ class SessionStore(private val dir: File) {
     companion object {
         /** [SessionSummary.carId] of drives recorded on the built-in simulator. */
         const val SIMULATOR = "simulator"
+        /** Finest time step of an exported CSV. */
+        private const val ROW_MS = 50L
     }
 
     /** Read a whole recording into memory, for the log viewer, replay and export. */
@@ -233,7 +235,9 @@ class SessionStore(private val dir: File) {
     }
 
     /**
-     * Wide CSV for spreadsheets: one row per [stepMs], one column per sensor in display units.
+     * Wide CSV for spreadsheets: one column per sensor in display units, and a row whenever something new
+     * was read. Readings within the same twentieth of a second (one reply from the car often holds six,
+     * and the calculated values follow a moment later) share a row.
      * Between samples the last value is carried forward, but only for about four times that sensor's
      * usual gap between samples (at least 5 s). After that the cell is left empty, so a sensor that
      * stopped being read (another page was on screen, or the engine was switched off) shows as a gap
@@ -243,11 +247,11 @@ class SessionStore(private val dir: File) {
      * been shared or archived still says which car and drive it came from.
      */
     fun exportWide(
-        data: SessionData, out: File, columns: List<Triple<String, String, (Double) -> Double>>, stepMs: Long = 250,
+        data: SessionData, out: File, columns: List<Triple<String, String, (Double) -> Double>>,
         info: List<Pair<String, String>> = emptyList(),
     ) {
         val series = columns.mapNotNull { (key, header, conv) -> data.series[key]?.let { Triple(header, it, conv) } }
-        val end = series.maxOfOrNull { it.second.first.lastOrNull() ?: 0L } ?: 0L
+        val times = series.flatMap { it.second.first.map { t -> (t + ROW_MS - 1) / ROW_MS * ROW_MS } }.toSortedSet()
         val idx = IntArray(series.size)
         val last = DoubleArray(series.size) { Double.NaN }
         val lastT = LongArray(series.size)
@@ -260,8 +264,7 @@ class SessionStore(private val dir: File) {
         out.bufferedWriter().use { w ->
             for ((label, value) in info) if (value.isNotBlank()) w.write("# $label: ${value.replace('\n', ' ')}\n")
             w.write("time_s," + series.joinToString(",") { "\"${it.first.replace("\"", "'")}\"" } + "\n")
-            var t = 0L
-            while (t <= end) {
+            for (t in times) {
                 for ((i, s) in series.withIndex()) {
                     val (ts, vs) = s.second
                     while (idx[i] < ts.size && ts[idx[i]] <= t) { last[i] = vs[idx[i]].toDouble(); lastT[i] = ts[idx[i]]; idx[i]++ }
@@ -272,7 +275,6 @@ class SessionStore(private val dir: File) {
                     if (!last[i].isNaN() && t - lastT[i] <= hold[i]) w.write(String.format(Locale.US, "%.3f", s.third(last[i])))
                 }
                 w.write("\n")
-                t += stepMs
             }
         }
     }

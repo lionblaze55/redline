@@ -25,24 +25,23 @@ CAT = [(0x3C, "B1S1"), (0x3D, "B2S1"), (0x3E, "B1S2"), (0x3F, "B2S2")]
 
 def pid_rows(src: str):
     rows = []
-    # Plain entries: add(PidDef(0x04, "Name", "Short", Quantity.X, min, max, dec, [slow = true,] [category = "..."]) { formula })
+    # Plain entries: add(PidDef(0x04, "Name", "Short", Quantity.X, min, max, dec, [category = "..."]) { formula })
     pat = re.compile(r'add\(PidDef\((0x[0-9A-F]+|0x14 \+ i|0x24 \+ i|0x34 \+ i|p), "([^"]+)", "([^"]+)", Quantity\.(\w+),([^)]*)\)\s*\{(.*?)\}\)', re.S)
     for m in pat.finditer(src):
         pid_expr, name, short, qty, rest, formula = m.groups()
-        slow = "slow = true" in rest
         cat = re.search(r'category = "([^"]+)"', rest)
         cat = cat.group(1) if cat else "Engine"
         formula = " ".join(formula.split())
         if pid_expr.startswith("0x") and "+" not in pid_expr:
-            rows.append((int(pid_expr, 16), name, short, qty, cat, slow, formula))
+            rows.append((int(pid_expr, 16), name, short, qty, cat, formula))
         else:
             base = {"0x14 + i": 0x14, "0x24 + i": 0x24, "0x34 + i": 0x34}.get(pid_expr)
             if base is not None:
                 for i, s in enumerate(O2):
-                    rows.append((base + i, name.replace("$s", s), short.replace("$s", s), qty, cat, slow, formula))
+                    rows.append((base + i, name.replace("$s", s), short.replace("$s", s), qty, cat, formula))
             elif pid_expr == "p":
                 for p, s in CAT:
-                    rows.append((p, name.replace("$s", s), short.replace("$s", s), qty, cat, slow, formula))
+                    rows.append((p, name.replace("$s", s), short.replace("$s", s), qty, cat, formula))
     return sorted(rows)
 
 
@@ -67,19 +66,18 @@ def render(src: str) -> str:
         "## Standard OBD-II PIDs (Mode 01)",
         "",
         "Formulas use the SAE J1979 byte names: A is the first data byte, B the second, and so on.",
-        "\"Slow\" values change slowly and are requested less often to keep the fast ones quick.",
         "",
-        "| PID | Key | Name | Unit | Formula | Slow |",
-        "|---|---|---|---|---|---|",
+        "| PID | Key | Name | Unit | Formula |",
+        "|---|---|---|---|---|",
     ]
-    for pid, name, short, qty, cat, slow, formula in pids:
+    for pid, name, short, qty, cat, formula in pids:
         f = formula.replace("a(it)", "A").replace("ab(it)", "(A×256+B)").replace("cd(it)", "(C×256+D)")
         f = re.sub(r"it\[(\d)\]", lambda m: "ABCDEFGHI"[int(m.group(1))], f)
         f = f.replace("*", "×").replace(".toDouble()", "").replace(" shr ", " >> ")
         if "shl" in f:  # 32-bit values such as the odometer
             f = "(A×2²⁴ + B×2¹⁶ + C×2⁸ + D)" + (" / 10" if "/ 10" in f else "")
         f = re.sub(r"(\d)\.0(?!\d)", r"\1", f).replace("|", "\\|")
-        out.append(f"| {pid:02X} | `01.{pid:02X}` | {name} | {UNITS[qty]} | `{f}` | {'yes' if slow else ''} |")
+        out.append(f"| {pid:02X} | `01.{pid:02X}` | {name} | {UNITS[qty]} | `{f}` |")
     out += [
         "",
         "## Calculated, phone and adapter values",

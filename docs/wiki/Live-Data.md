@@ -24,7 +24,7 @@ Pins and hides are saved, so they stay the same after reconnecting or restarting
 
 ## Why it's slower than a dashboard
 
-While this tab is open, every listed sensor is requested from the car in turn. Even with up to six PIDs per request on CAN cars, fifty sensors take longer than six. K-line and J1850 cars answer one PID at a time and much more slowly, so the list can take a few seconds to refresh completely. For fast updates of the values you care about, put them on a [dashboard](Dashboards.md) page, or [hide](#pinning-and-hiding-sensors) the ones you never look at.
+While this tab is open, every listed sensor is wanted at once. Engine speed, road speed and airflow still come round most often, and values that are changing before ones that aren't. Even with up to six PIDs per request on CAN cars, fifty sensors take longer than six. K-line and J1850 cars answer one PID at a time and much more slowly, so the list can take a few seconds to refresh completely. For fast updates of the values you care about, put them on a [dashboard](Dashboards.md) page, or [hide](#pinning-and-hiding-sensors) the ones you never look at.
 
 ## What the values mean
 
