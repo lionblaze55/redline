@@ -4,6 +4,8 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## [0.5.9] - 2026-12-27
+
 ### Changed
 - One polling rule for every car, old or new. Engine speed, road speed and airflow are read most often, then the gauges on screen, then everything else that's being recorded, and a sensor whose value is moving goes ahead of one that isn't. This replaces the separate rules for slow sensors, off-screen sensors, custom sensors and older cars.
 - Exported drive logs hold every reading, up to 20 rows a second. Before, they were cut down to four rows a second, which threw readings away on modern cars.
