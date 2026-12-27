@@ -11,6 +11,9 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 - Battery voltage is read every 4 seconds everywhere, which leaves more room for the engine sensors.
 
 ### Fixed
+- A car that stopped answering while driving was declared switched off, and the drive was cut in two. Now it only counts as switched off if it was standing still. Otherwise the drive goes on, GPS keeps the distance going, and the status says "Lost the car, retrying".
+- When the car goes silent, the adapter is set up again every 10 seconds, so one that has lost its place recovers without reconnecting. The reason it gave is written to the log.
+- One damaged reply made every later request smaller, so all sensors updated at a slower rate for the rest of the drive. The request size is now measured once, at connect.
 - Recording slowed down whenever no gauges were on screen, for example with Settings open.
 
 ## [0.5.8] - 2026-12-26

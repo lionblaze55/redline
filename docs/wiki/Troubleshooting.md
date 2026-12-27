@@ -38,7 +38,7 @@
 - K-line and J1850 cars answer one sensor at a time, roughly 3–5 per second in total. That's a limit of the car's bus, not the app.
 - Turn off **Talk to the engine ECU directly** if some values never update. A few cars don't accept physical addressing.
 
-**"No data from the car for a while"** in the log usually means the ignition was switched off.
+**The status says "Lost the car, retrying".** The car stopped answering while it was moving. Redline sets the adapter up again and keeps the drive going. The reason the adapter gave ("NO DATA", "CAN ERROR"...) is in **More › Adapter console**, on the line that starts "The car has stopped answering". If it happens often, check that the adapter sits firmly in the port.
 
 **Gauges go blank for a while and then come back.** Redline clears a reading rather than leave an old one on screen. That happens when nothing has come back from the car for 8 seconds: while trouble codes are being read or cleared, while the adapter console is open, or when the Bluetooth link stalls. The log says "Nothing from the car for 8 s". If it happens while you are only driving, the adapter is losing its connection; see Connection drops below.
 

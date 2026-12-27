@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.redline.obd.RedlineApp
+import dev.redline.obd.core.CarStatus
 import dev.redline.obd.core.ConnState
 import dev.redline.obd.core.obd.Calculated
 import dev.redline.obd.ui.components.AlertBanner
@@ -152,7 +153,7 @@ private fun TopBar(app: RedlineApp, state: ConnState, onConnectClick: () -> Unit
     val g = LocalGauge.current
     val values by app.obd.values.collectAsState()
     val recording by app.obd.recording.collectAsState()
-    val carOff by app.obd.carOff.collectAsState()
+    val car by app.obd.carStatus.collectAsState()
     Row(
         Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -162,10 +163,13 @@ private fun TopBar(app: RedlineApp, state: ConnState, onConnectClick: () -> Unit
         val (dot, text) = when (state) {
             is ConnState.Disconnected -> g.muted to "Connect"
             is ConnState.Connecting -> g.warn to state.step
-            is ConnState.Connected -> (if (carOff) g.warn else g.good) to buildString {
-                // Still connected to the adapter, but the car has stopped answering: say so, so it's
-                // clear the drive has ended even though the link is up.
-                append(if (carOff) "Car is off" else state.target.label)
+            is ConnState.Connected -> (if (car == CarStatus.ANSWERING) g.good else g.warn) to buildString {
+                // Still connected to the adapter, but the car has stopped answering: say so.
+                append(when (car) {
+                    CarStatus.ANSWERING -> state.target.label
+                    CarStatus.OFF -> "Car is off"
+                    CarStatus.LOST -> "Lost the car, retrying"
+                })
                 values[Calculated.VOLTAGE.key]?.let { append(String.format(Locale.US, " · %.1f V", it)) }
             }
             is ConnState.Failed -> g.alarm to "Not connected"

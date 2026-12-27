@@ -48,6 +48,12 @@ class DemoTransport(
     }
     /** Set false to simulate switching the ignition off: the adapter stays up but the car stops answering. */
     @Volatile var ignitionOn = true
+    /** For tests: the car stands still. */
+    @Volatile internal var parked = false
+    /** For tests: the adapter has lost its place and passes nothing on from the car until it's reset. */
+    @Volatile internal var confused = false
+    /** For tests: this many replies holding several sensors arrive with only the first one. */
+    @Volatile internal var damagedReplies = 0
     private val bg = CoroutineScope(Dispatchers.Default + SupervisorJob())
     @Volatile private var monitor: Job? = null
     private var header: Int? = null
@@ -141,6 +147,7 @@ class DemoTransport(
         c.startsWith("SH") -> { header = c.substring(2).toIntOrNull(16)?.takeIf { it != 0x7DF }; "OK" }
         c == "Z" || c == "WS" || c == "D" -> {
             echo = true; linefeeds = true; spaces = true; headers = false; busUp = false; header = null
+            confused = false
             if (realisticTiming) delay(300)
             "\rELM327 v1.5"
         }
@@ -189,6 +196,7 @@ class DemoTransport(
     private suspend fun obd(cmd: String, out: StringBuilder): String {
         if (j1939) { if (realisticTiming) delay(150); return if (j1939Selected) "NO DATA" else "UNABLE TO CONNECT" }
         if (forcedWrong) { forcedWrong = false; return "UNABLE TO CONNECT" }
+        if (confused) return "CAN ERROR"
         if (!ignitionOn) { if (realisticTiming) delay(if (legacyKLine) 600 else 200); return "NO DATA" }
         if (!busUp) {
             if (legacyKLine) {
@@ -293,7 +301,9 @@ class DemoTransport(
         if (pids.isEmpty()) return emptyList()
         if (pids[0] == 0x00 && shortSensorLists > 0) { shortSensorLists--; return listOf(ENGINE to listOf(0x41, 0x00, 0xBE)) }
         // K-line ECUs only answer one PID per request.
-        val wanted = if (legacyKLine) pids.take(1) else pids.take(6)
+        val damaged = pids.size > 1 && damagedReplies > 0
+        if (damaged) damagedReplies--
+        val wanted = if (legacyKLine || damaged) pids.take(1) else pids.take(6)
         val engine = mutableListOf(0x41)
         for (pid in wanted) {
             val data = pidData(pid) ?: continue
@@ -467,6 +477,7 @@ class DemoTransport(
 
     /** The 45-second drive cycle. Everything else (RPM, throttle, boost) is derived from speed and phase. */
     private fun speedKmh(): Double {
+        if (parked) return 0.0
         val c = t() % 45.0
         return when {
             c < 5 -> 0.0

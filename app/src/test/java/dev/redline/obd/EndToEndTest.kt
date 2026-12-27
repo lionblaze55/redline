@@ -66,6 +66,18 @@ class EndToEndTest {
         assertTrue(s.queryPids(listOf(0x0D)).containsKey(0x0D))
     }
 
+    @Test fun aDamagedReplyDoesNotShrinkLaterRequests() = runBlocking {
+        val (s, t) = session(legacy = false)
+        t.damagedReplies = 1 // even one that hits the test at connect
+        s.initialize(InitOptions()) {}
+        assertTrue(s.multiPid); assertEquals(6, s.maxBatch)
+        val six = listOf(0x0C, 0x0D, 0x05, 0x04, 0x11, 0x0B)
+        t.damagedReplies = 1
+        assertEquals("one sensor got through", 1, s.queryPids(six).size)
+        assertEquals("the next request is as big as ever", 6, s.maxBatch)
+        assertEquals(6, s.queryPids(six).size)
+    }
+
     @Test fun waitsForACarWhoseSensorListIsNotReady() = runBlocking {
         val (s, t) = session(legacy = true)
         s.sensorListRetryMs = 1

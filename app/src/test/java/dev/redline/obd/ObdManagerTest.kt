@@ -4,6 +4,7 @@
  */
 package dev.redline.obd
 
+import dev.redline.obd.core.CarStatus
 import dev.redline.obd.core.ConnState
 import dev.redline.obd.core.ObdManager
 import dev.redline.obd.core.data.AlertRule
@@ -162,6 +163,46 @@ class ObdManagerTest {
         assertFalse(m.values.value.containsKey("calc.speederror"))
     }
 
+    @Test fun `losing the signal at speed doesn't end the drive`() = run(record = true) { m ->
+        m.driveEndMs = 300
+        m.subscribe("dash", setOf("01.0C"))
+        withTimeout(30_000) { m.values.first { (it["01.0D"] ?: 0.0) > 20 } }
+        val drive = m.recordingId!!
+        car.ignitionOn = false // nothing comes back, as on a motorway with a flaky adapter
+        withTimeout(10_000) { m.carStatus.first { it == CarStatus.LOST } }
+        assertFalse("old readings are cleared", m.values.value.containsKey("01.0C"))
+        val before = m.values.value["trip.distance"]!!
+        m.publishExternal(mapOf("gps.speed" to 110.0))
+        delay(2_500) // far longer than a parked car gets
+        assertTrue(m.recording.value); assertEquals(drive, m.recordingId)
+        assertTrue("GPS keeps the distance going", m.values.value["trip.distance"]!! > before + 0.02)
+        car.ignitionOn = true
+        m.waitFor("01.0C")
+        assertEquals(CarStatus.ANSWERING, m.carStatus.value); assertEquals("same drive", drive, m.recordingId)
+    }
+
+    @Test fun `a lost signal that never comes back is saved in the end`() = run(record = true) { m ->
+        m.lostEndMs = 1_000
+        m.subscribe("dash", setOf("01.0C"))
+        withTimeout(30_000) { m.values.first { (it["01.0D"] ?: 0.0) > 20 } }
+        car.ignitionOn = false
+        withTimeout(10_000) { m.carStatus.first { it == CarStatus.LOST } }
+        withTimeout(10_000) { m.carStatus.first { it == CarStatus.OFF } }
+        assertEquals(null, m.recordingId); assertFalse(m.recording.value)
+    }
+
+    @Test fun `an adapter that lost its place is set up again without a reconnect`() = run(record = true) { m ->
+        m.subscribe("dash", setOf("01.0C"))
+        withTimeout(30_000) { m.values.first { (it["01.0D"] ?: 0.0) > 20 } }
+        val drive = m.recordingId!!; val adapter = car
+        adapter.confused = true // only a reset helps
+        withTimeout(10_000) { m.carStatus.first { it == CarStatus.LOST } }
+        withTimeout(10_000) { m.carStatus.first { it == CarStatus.ANSWERING } }
+        m.waitFor("01.0C")
+        assertTrue("same connection", adapter === car); assertEquals("same drive", drive, m.recordingId)
+        assertTrue("the reason is in the log", m.log.value.any { "CAN ERROR" in it.text })
+    }
+
     @Test fun `a drive ends when the car is switched off and a new one starts when it comes back`() = run(record = true) { m ->
         m.driveEndMs = 1_500
         m.subscribe("dash", setOf("01.0C"))
@@ -169,8 +210,11 @@ class ObdManagerTest {
         val first = m.recordingId!!
         delay(15_500) // recordings shorter than 15 s aren't kept
         // A short silence carries on in the same drive.
+        car.parked = true
+        withTimeout(10_000) { m.values.first { it["01.0D"] == 0.0 } }
         car.ignitionOn = false
         withTimeout(10_000) { m.values.first { !it.containsKey("01.0C") } }
+        assertEquals(CarStatus.OFF, m.carStatus.value)
         car.ignitionOn = true
         m.waitFor("01.0C")
         assertEquals(first, m.recordingId)

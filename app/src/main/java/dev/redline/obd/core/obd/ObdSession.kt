@@ -130,10 +130,7 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         var reset = tryCmd("ATZ", 4_000)
         if (reset == null) { delay(300); reset = tryCmd("ATZ", 4_000) }
         delay(200)
-        tryCmd("ATE0")
-        tryCmd("ATE0") // clones sometimes need it twice after reset
-        tryCmd("ATL0")
-        tryCmd("ATS0")  // fewer bytes per frame = faster; parser copes if a clone ignores it
+        plainReplies()
 
         val version = tryCmd("ATI")?.lines()?.lastOrNull { it.isNotBlank() }?.trim()
             ?: reset?.lines()?.lastOrNull { it.contains("ELM", true) || it.contains("STN", true) }
@@ -146,7 +143,9 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         headers = tryCmd("ATH1").ok()
         if (!headers) log("Adapter refused ATH1; running without headers")
         // ATAT: let the adapter shorten its wait for replies based on how fast the ECU answered before.
-        if (opts.adaptiveTiming in 0..2) tryCmd("ATAT${opts.adaptiveTiming}")
+        timingMode = opts.adaptiveTiming
+        customInit = opts.customInit
+        if (timingMode in 0..2) tryCmd("ATAT$timingMode")
         for (c in opts.customInit) {
             val r = tryCmd(c.trim(), 3_000)
             log("Custom init $c -> ${r ?: "timeout"}")
@@ -264,21 +263,60 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
                 val t3 = System.currentTimeMillis()
                 val fine = (1..3).all { ok(tryCmd("01%02X".format(pid), requestTimeout)) }
                 val each = (System.currentTimeMillis() - t3) / 3
-                if (fine) { log("Aggressive adaptive timing: on ($each ms a reading)"); timing += ", $each ms with ATAT2" }
+                if (fine) { timingMode = 2; log("Aggressive adaptive timing: on ($each ms a reading)"); timing += ", $each ms with ATAT2" }
                 else { tryCmd("ATAT1"); log("Aggressive adaptive timing: this car needs the normal wait") }
             }
         }
         if (protocol.isCan && opts.multiPid && testPids.size >= 2) {
-            val req = testPids.take(3)
-            val r = tryCmd("01" + req.joinToString("") { "%02X".format(it) }, requestTimeout * 2)
-            val got = if (r != null) ResponseParser.decodePidReplies(okMessages(r), 1, primaryEcu) else emptyMap()
-            multiPid = got.size >= 2
-            if (multiPid && got.size < req.size) maxBatch = got.size
+            // How many sensors the car answers per request is measured once, here, with a full request.
+            // One damaged reply mustn't count as the car's limit, so a short answer is asked for again.
+            val req = testPids.take(6)
+            suspend fun answeredOf() = tryCmd("01" + req.joinToString("") { "%02X".format(it) }, requestTimeout * 2)
+                ?.let { ResponseParser.decodePidReplies(okMessages(it), 1, primaryEcu).size } ?: 0
+            var got = answeredOf()
+            if (got < req.size) got = maxOf(got, answeredOf())
+            multiPid = got >= 2
+            if (multiPid && got < req.size) maxBatch = got
             log("Multi-PID requests: ${if (multiPid) "on (max $maxBatch)" else "off"}")
         }
 
         return AdapterInfo(version, description, stn, protocol, ecus, primaryEcu, supported, multiPid, responseCount, voltage, timing)
     }
+
+    // What [recover] needs to put the adapter back the way [initialize] left it.
+    private var timingMode = 1
+    private var customInit: List<String> = emptyList()
+
+    /** Echo, linefeeds and spaces off: fewer bytes per reply. The parser copes if a clone ignores it. */
+    private suspend fun plainReplies() {
+        tryCmd("ATE0")
+        tryCmd("ATE0") // clones sometimes need it twice after reset
+        tryCmd("ATL0")
+        tryCmd("ATS0")
+    }
+
+    /**
+     * The car has gone silent. Reset the adapter, put its settings back and ask the car again, in case
+     * it's the adapter that has lost its place and not the car that was switched off. Everything learned
+     * about the car at connect still holds, so this takes a second or two. Returns whether the car
+     * answered; throws if the adapter itself is dead, so that the whole connection is made again.
+     */
+    suspend fun recover(): Boolean {
+        if (isJ1939) return false
+        if (tryCmd("ATZ", 4_000) == null && tryCmd("ATZ", 4_000) == null) throw ObdException("The adapter has stopped responding")
+        delay(200)
+        plainReplies()
+        if (headers) tryCmd("ATH1")
+        if (timingMode in 0..2) tryCmd("ATAT$timingMode")
+        for (c in customInit) tryCmd(c.trim(), 3_000)
+        tryCmd("ATSP${protocol.elm}")
+        physicalHeader?.let { tryCmd("ATSH$it") }
+        currentHeader = physicalHeader
+        return probe0100(if (protocol.isLegacy || protocol.isSlow) 10_000 else 4_000) != null
+    }
+
+    /** Why the last request got no readings, in the adapter's words ("NO DATA", "CAN ERROR"...). */
+    var lastFailure = ""; private set
 
     private companion object { const val SENSOR_LIST_WAIT_MS = 10_000L }
     internal var sensorListRetryMs = 500L
@@ -303,8 +341,7 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
      *
      * With a single PID and the response-count shortcut enabled, "1" is appended so the adapter
      * returns as soon as one ECU answers instead of waiting out its timeout. That's only safe for
-     * replies that fit in one CAN frame (5 data bytes or fewer). If the ECU answers fewer PIDs than
-     * we asked for, [maxBatch] is lowered for the rest of the session.
+     * replies that fit in one CAN frame (5 data bytes or fewer).
      */
     suspend fun queryPids(pids: List<Int>): Map<Int, IntArray> {
         if (pids.isEmpty()) return emptyMap()
@@ -315,14 +352,12 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         val raw = try {
             elm.command(sb.toString(), requestTimeout + if (single) 0 else 400)
         } catch (e: ElmTimeoutException) {
+            lastFailure = "no reply from the adapter"
             return emptyMap()
         }
+        // A reply can come back damaged with some sensors missing. They simply come round again.
         val result = ResponseParser.decodePidReplies(okMessages(raw), 1, primaryEcu)
-        if (!single && result.isNotEmpty() && result.size < pids.size && result.size < maxBatch) {
-            // ECU answers fewer PIDs per request than we asked for; adapt.
-            maxBatch = result.size.coerceAtLeast(1)
-            log("ECU limits multi-PID requests to $maxBatch")
-        }
+        if (result.isEmpty()) lastFailure = (ResponseParser.parse(raw, protocol, headers) as? ParseResult.Error)?.kind ?: "unreadable reply ${raw.take(40)}"
         return result
     }
 

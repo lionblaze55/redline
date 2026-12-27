@@ -96,6 +96,9 @@ data class AlertEvent(val rule: AlertRule, val value: Double, val time: Long)
  */
 data class SniffedId(val id: Long, val data: IntArray, val count: Int, val hz: Float, val changedMask: Int)
 
+/** Is the car answering? [OFF]: silent, and it was standing still. [LOST]: silent, but it was moving. */
+enum class CarStatus { ANSWERING, OFF, LOST }
+
 /**
  * App-wide owner of the adapter connection, and the single source of truth for live values.
  *
@@ -149,13 +152,9 @@ class ObdManager(
     /** True while a drive is actually being written: not while paused because the car is off. */
     val recording: StateFlow<Boolean> = _recording.asStateFlow()
 
-    private val _carOff = MutableStateFlow(false)
-    /**
-     * True while the adapter is connected but the car isn't answering, which with the adapter still
-     * powered means the ignition is off. The status bar says so, so it's clear the drive has stopped
-     * even though the connection is still up.
-     */
-    val carOff: StateFlow<Boolean> = _carOff.asStateFlow()
+    private val _carStatus = MutableStateFlow(CarStatus.ANSWERING)
+    /** Whether the car is answering, and if not, what that most likely means. Shown in the status bar. */
+    val carStatus: StateFlow<CarStatus> = _carStatus.asStateFlow()
 
     private val _vehicle = MutableStateFlow<VehicleInfo?>(null)
     val vehicle: StateFlow<VehicleInfo?> = _vehicle.asStateFlow()
@@ -179,13 +178,18 @@ class ObdManager(
     private var transport: Transport? = null
     private var session: ObdSession? = null
     @Volatile private var recorder: SessionStore.Recorder? = null
-    // A drive ends when the car is switched off, not when the adapter is unplugged. When the car stops
-    // answering, recording is paused at once ([carOffSince] is when); if it stays silent for
-    // [driveEndMs] the drive is saved as ending then, and a new one starts when the car answers again.
-    // A shorter silence (a stall and restart, a flaky moment) carries on in the same drive.
-    @Volatile private var carOffSince = 0L
+    // A drive ends when the car is switched off. What we can see is that the car stopped answering
+    // ([silentSince]), and the car's speed at that moment says which it was:
+    //  - Standing still: switched off. Recording pauses at once, and after [driveEndMs] the drive is
+    //    saved as ending when the silence began. A shorter silence (a stall and restart) carries on in
+    //    the same drive.
+    //  - Moving: nobody switches off at speed, so the signal was lost. The drive goes on, with GPS and
+    //    the other phone sensors still recorded, and is only saved if nothing comes back for [lostEndMs].
+    @Volatile private var silentSince = 0L
     @Volatile internal var driveEndMs = 30_000L
-    private val liveRecorder get() = recorder.takeIf { carOffSince == 0L }
+    @Volatile internal var lostEndMs = 300_000L
+    @Volatile internal var recoverEveryMs = 10_000L
+    private val liveRecorder get() = recorder.takeIf { _carStatus.value != CarStatus.OFF }
     // What a new recording needs to be labelled, kept from when the connection came up.
     private var recordingLabel: Triple<String, String, ConnectTarget>? = null
     // Set when the user asks to disconnect (or a new connect replaces this one). Every loop checks it
@@ -215,6 +219,7 @@ class ObdManager(
     @Volatile private var stalled = false
     // When the car's speed was last read, for the speedometer error.
     @Volatile private var obdSpeedMs = 0L
+    @Volatile private var lastCarSpeed = 0.0
     private val speedometer = SpeedometerError()
     private val scheduler = PollScheduler()
     // Estimated boost with one-sample airflow spikes taken out.
@@ -379,7 +384,7 @@ class ObdManager(
     private fun cleanup() {
         finishRecording()
         recordingLabel = null
-        _carOff.value = false
+        _carStatus.value = CarStatus.ANSWERING
         runCatching { transport?.close() }
         transport = null
         session = null
@@ -393,17 +398,17 @@ class ObdManager(
         recorder?.let { r ->
             r.distanceKm = tripDistance - recorderTripBase
             r.fuelL = tripFuel - recorderFuelBase
-            if (carOffSince > 0) r.finish(carOffSince) else r.finish()
+            if (_carStatus.value == CarStatus.OFF && silentSince > 0) r.finish(silentSince) else r.finish()
         }
         recorder = null
-        carOffSince = 0
+        silentSince = 0
         _recording.value = false
     }
 
     /** Start recording a drive on the current connection. */
     @Synchronized private fun startRecording() {
         val (adapter, protocol, target) = recordingLabel ?: return
-        carOffSince = 0
+        silentSince = 0
         recorder = sessions.startRecording().also {
             it.adapter = adapter
             it.protocol = protocol
@@ -478,10 +483,12 @@ class ObdManager(
     private suspend fun staleWatch() {
         while (currentCoroutineContext().isActive) {
             delay(1_000)
-            val off = carOffSince
-            if (off > 0 && recorder != null && System.currentTimeMillis() - off > driveEndMs) {
+            val lost = _carStatus.value == CarStatus.LOST
+            val limit = if (lost) lostEndMs else driveEndMs
+            if (silentSince > 0 && recorder != null && System.currentTimeMillis() - silentSince > limit) {
                 finishRecording()
-                log("The car has been off for ${driveEndMs / 1000} s: drive saved. A new one starts when it's switched on again.")
+                _carStatus.value = CarStatus.OFF
+                log("Nothing from the car for ${limit / 1000} s: drive saved. A new one starts when it answers again.")
             }
             if (!stalled && System.currentTimeMillis() - lastCarMs > staleMs) {
                 stalled = true
@@ -500,8 +507,9 @@ class ObdManager(
      *  - otherwise sends the one request [PollScheduler] says is due next;
      *  - reads battery voltage from the adapter every 4 s;
      *  - runs [derive] for calculated values.
-     * If three requests in a row go unanswered the car is treated as switched off: engine values are
-     * cleared and only one probe sensor is asked for until it answers again.
+     * If three requests in a row go unanswered the car has gone silent ([carWentQuiet]): engine values
+     * are cleared, the adapter is set up again every [recoverEveryMs], and in between one probe sensor
+     * is asked for, until the car answers.
      * A dead link is detected either by an exception from the session or by the transport reporting
      * it is closed, and both end the loop with an exception so [connect] can reconnect.
      */
@@ -516,24 +524,24 @@ class ObdManager(
         // (ignition off). While quiet, only one sensor is asked for per cycle, as a probe.
         var unanswered = 0
         var quiet = false
+        var lastRecover = 0L
         fun answered(ok: Boolean) {
             if (ok) {
                 lastCarMs = System.currentTimeMillis(); stalled = false
                 unanswered = 0
                 if (quiet) {
                     quiet = false
-                    _carOff.value = false
+                    _carStatus.value = CarStatus.ANSWERING
                     log("The car is answering again")
                     // Back within the grace period: same drive. After it: the last one was saved, start another.
-                    if (recorder != null) { carOffSince = 0; _recording.value = true }
+                    if (recorder != null) { silentSince = 0; _recording.value = true }
                     else if (settings().recordSessions) { startRecording(); log("Recording a new drive") }
                 }
             } else if (++unanswered >= 3 && !quiet) {
                 quiet = true
-                _carOff.value = true
-                if (recorder != null) { carOffSince = System.currentTimeMillis(); _recording.value = false }
+                lastRecover = 0L
                 stalled = true // already cleared and logged here; the watchdog needn't say it again
-                carWentQuiet()
+                carWentQuiet(sess.lastFailure)
             }
         }
         while (currentCoroutineContext().isActive && !userDisconnect) {
@@ -551,6 +559,12 @@ class ObdManager(
             }
 
             val now0 = System.currentTimeMillis()
+            if (quiet && now0 - lastRecover > recoverEveryMs) {
+                // Set the adapter up afresh, in case the fault is there and not a car that's switched off.
+                val back = sess.recover()
+                lastRecover = System.currentTimeMillis()
+                if (back) { log("The adapter was set up again and the car answered"); answered(true) }
+            }
             if (sess.isJ1939) {
                 livePids = null
                 val got = sess.pollJ1939()
@@ -597,17 +611,24 @@ class ObdManager(
 
             // Otherwise go straight on to the next request: the adapter is the bottleneck. Parked with the
             // drive saved, ask only every few seconds, to go easy on both batteries.
-            if (quiet && recorder == null && carOffSince == 0L) delay(3_000) else if (quiet || idle) delay(250)
+            if (quiet && recorder == null) delay(3_000) else if (quiet || idle) delay(250)
         }
     }
 
     /**
-     * The car has stopped answering, which nearly always means the ignition was switched off. Clear
-     * everything that came from the engine so gauges show "—" instead of the last reading, and so
+     * The car has stopped answering. Decide from its speed whether it was switched off or the signal
+     * was lost, see [silentSince]. Either way, clear everything that came from the engine so gauges show "—" instead of the last reading, and so
      * [derive] stops adding fuel and distance from it. Phone sensors, battery voltage and trip totals stay.
      */
-    private fun carWentQuiet() {
-        log("The car has stopped answering (ignition off?)", LogLine.Kind.ERROR)
+    private fun carWentQuiet(reason: String) {
+        // The last speed the car gave; [staleWatch] may already have cleared it from the gauges.
+        val carSpeed = lastCarSpeed.takeIf { System.currentTimeMillis() - obdSpeedMs < 30_000 } ?: 0.0
+        val moving = maxOf(carSpeed, _values.value[Calculated.GPS_SPEED.key] ?: 0.0) > MOVING_KMH
+        silentSince = System.currentTimeMillis()
+        _carStatus.value = if (moving) CarStatus.LOST else CarStatus.OFF
+        _recording.value = recorder != null && moving
+        log("The car has stopped answering ($reason). " + if (moving) "It was moving, so this is a lost signal; the drive goes on."
+            else "It was standing still, so it was probably switched off.", LogLine.Kind.ERROR)
         clearCarValues()
     }
 
@@ -681,7 +702,7 @@ class ObdManager(
             history(k).add(time, v.toFloat())
             liveRecorder?.record(time, k, v)
         }
-        if ("01.0D" in update) obdSpeedMs = time
+        update["01.0D"]?.let { obdSpeedMs = time; lastCarSpeed = it }
         // publish() runs on the poll loop and on the main thread (phone sensors). update {} makes the
         // read-modify-write atomic, so one thread can't overwrite values the other just added.
         _values.update { old -> HashMap(old).apply { putAll(update) } }
@@ -775,8 +796,9 @@ class ObdManager(
             out[Calculated.FUEL_RATE.key] = fuelRate
             if (speed != null) out[Calculated.ECONOMY.key] = if (speed > 3) fuelRate / speed * 100 else Double.NaN
         }
+        // While the car's signal is lost, GPS keeps the distance going.
+        (speed ?: v[Calculated.GPS_SPEED.key]?.takeIf { _carStatus.value == CarStatus.LOST })?.let { tripDistance += it * dt / 3600.0 }
         if (speed != null) {
-            tripDistance += speed * dt / 3600.0
             recorder?.let { if (speed > it.maxSpeed) it.maxSpeed = speed }
         }
         if (fuelRate != null) tripFuel += fuelRate * dt / 3600.0
@@ -816,6 +838,8 @@ class ObdManager(
     }
 
     private companion object {
+        /** Faster than this, a car that stops answering wasn't switched off. Above GPS jitter at a standstill. */
+        const val MOVING_KMH = 8.0
         /** Values [derive] works out from engine sensors; they disappear when their inputs do. */
         val ENGINE_DERIVED = setOf(
             Calculated.BOOST.key, Calculated.BOOST_EST.key, Calculated.AFR.key, Calculated.MAF_EST.key, Calculated.POWER.key,
