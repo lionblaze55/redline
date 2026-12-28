@@ -1,6 +1,6 @@
 # Code recipes
 
-Step-by-step guides for the most common changes. Paths are relative to `app/src/main/java/dev/redline/obd/`.
+Step-by-step guides for the most common changes. New here? Do the [worked example](Developer-Guide.md#your-first-change) first; it goes through one of these with the actual code. Paths are relative to `app/src/main/java/dev/redline/obd/`.
 
 ## Add a standard PID
 
@@ -19,8 +19,8 @@ Step-by-step guides for the most common changes. Paths are relative to `app/src/
 
 1. Add a `Metric` to `Calculated` in `Pids.kt` with a new key (`calc.something`) and add it to `Calculated.ALL`.
 2. In `PollPlan.of()` (`core/PollPlan.kt`), add the PIDs it needs when the key is subscribed.
-3. In `ObdManager.derive()`, compute it from the current values and put it in `out`.
-4. In `MetricCatalog.available()` (`core/data/Models.kt`), say which supported PIDs it needs, so it's hidden on cars that can't provide it.
+3. In `core/DriveComputer.kt`, compute it from the current values and put it in `out`: in `calculate()`, or in the function there that covers the subject. If it comes from engine sensors, add its key to `FROM_ENGINE`, so the gauge goes blank when they do. Add a test to `DriveComputerTest`.
+4. If it needs one sensor *or* another, say so in `MetricCatalog.available()` (`core/data/Models.kt`), so it's hidden on cars that can't provide it. If it simply needs all the PIDs you listed in step 1, there is nothing to do.
 5. Give it a gauge label (the `short` name: plain words, not an abbreviation) and an entry in `core/obd/Glossary.kt`.
 6. Document the formula in the wiki's [Calculated values](Calculated-Values.md) page and regenerate the sensor reference.
 
@@ -36,8 +36,8 @@ Edit the three lists at the top of `core/data/AutoDash.kt`. Each is in priority 
 
 1. Add the field with a default to `AppSettings` in `core/data/Models.kt`.
 2. In `Store.update()`, write it with a new preference key; in `Store.loadSettings()`, read it with the `AppSettings` default as the fallback. Never reuse an old key for a different meaning.
-3. Add a row to the right section of `SettingsContent` in `ui/screens/More.kt`, using `ToggleRow`, `ChoiceRow` or `Segmented` from `ui/components/Common.kt`.
-4. Read it where it's needed through `app.store.settings.value` (or `settings()` inside `ObdManager`).
+3. Add a row to the right section of `SettingsContent()` in `ui/screens/SettingsScreen.kt`, using `ToggleRow`, `ChoiceRow` or `Segmented` from `ui/components/Common.kt`.
+4. Read it where it's needed through `app.store.settings.value` (inside `ObdManager`, through its `settings` function).
 5. Add it to the wiki's [Settings reference](Settings-Reference.md).
 
 ## Add a vehicle profile field
@@ -52,8 +52,25 @@ As for a setting, but in `VehicleProfile` (`Models.kt`), `Store.setProfiles()`/`
 
 1. Add a `suspend fun` to `ObdSession`. Use `tryCmd()` for requests where no answer just means "unsupported", and `elm.batch {}` when you need to change the header or other adapter state and restore it afterwards, so polling can't interleave.
 2. Restore anything you change in a `finally` block. The adapter's state is shared with the poll loop.
-3. Expose it through `ObdManager` (see the "on-demand operations" section) so screens can call it.
+3. Expose it through `ObdManager` (next to `readDtcs()` at the end of the file) so screens can call it.
 4. Teach the simulator to answer it, and test it.
+
+## Change how often a sensor is read
+
+Usually there's no need: `PollScheduler` in `core/PollPlan.kt` already reads what's changing more often than what isn't. The three numbers at the bottom of the class set the balance: `ON_SCREEN` and `RECORDED` are the intervals of gauges and of sensors that are only being recorded, compared with 1 for engine and road speed, and `MAX_BACKOFF` is how much longer a value that isn't changing may wait. `LogicTest` prints how often each sensor of a 1998 Volvo gets its turn, so you can see what a change does.
+
+## Change the look of a gauge
+
+Each style is one function in `ui/components/Gauges.kt`: `DialGauge()`, `BarGauge()`, `DigitalGauge()` and `GraphGauge()`. They get a `GaugeModel`, which already holds the value, range and colours in display units, so they only draw. To add a style, add it to `TileStyle` in `core/data/Models.kt` and to the `when` in `GaugeTile()`. Style names are saved with every dashboard, so don't rename existing ones.
+
+Colours come from `LocalGauge`, defined in `ui/theme/Theme.kt`. Don't write colour values in a screen, or it will be wrong in the light theme.
+
+## Support an adapter that misbehaves
+
+1. Get its shared adapter log with traffic on.
+2. If a reply is misread, add the raw text to `ParserTest` and fix `ResponseParser`.
+3. If a command is refused or needs another order, change the step in `ObdSession` that sends it. Every command has to be allowed to fail: use `tryCmd()` and go on without it. `recover()` has to set the same things again.
+4. If it isn't found under Bluetooth LE, its UART is probably unknown. Add it to the known layouts at the bottom of `core/transport/BleTransport.kt`.
 
 ## Add a transport
 
@@ -65,7 +82,7 @@ As for a setting, but in `VehicleProfile` (`Models.kt`), `Store.setProfiles()`/`
 ## Add a screen under More
 
 1. Add an entry to the `Sub` enum in `ui/screens/More.kt` and a `NavRow` in the menu.
-2. Write the content as a `@Composable fun XxxContent(app: RedlineApp)` (in `More.kt` for a small settings-style screen, otherwise in a file of its own next to it, like `ui/screens/AlertsScreen.kt`).
+2. Write the content as a `@Composable fun XxxContent(app: RedlineApp)` in a file of its own, like `ui/screens/AlertsScreen.kt`, and add the file to the table in [Architecture](Architecture.md).
 3. If it shows live values, `subscribe` in a `DisposableEffect` and `unsubscribe` in `onDispose`. Forgetting to unsubscribe keeps those PIDs polled forever and slows everything down.
 4. Reuse `Panel`, `SectionLabel`, `ToggleRow`, `NavRow` and `EmptyState` from `ui/components/Common.kt` so it matches the rest of the app.
 
@@ -80,6 +97,7 @@ In `core/obd/J1939.kt`, decode it in `decode()` under its PGN, mapping it to an 
 ## Before you open a pull request
 
 - `./gradlew :app:testDebugUnitTest` passes.
+- `python3 tools/check_code.py` and `python3 tools/check_docs.py` find nothing.
 - New behaviour that talks to the car has a simulator-backed test.
 - User-facing text is plain, specific and short. Errors say what to check.
 - The relevant wiki page is updated (it lives in `docs/wiki/`).

@@ -2,9 +2,12 @@
 
 Redline is a free, open-source OBD-II app for Android. It connects to an ELM327-compatible adapter over Bluetooth Classic, Bluetooth LE or Wi-Fi, and gives you live gauges, trouble codes, drive logs and performance timers.
 
-This wiki covers what every screen does and how it works under the hood. If you're new, start with [Getting started](Getting-Started.md).
+This wiki has two parts:
 
-## Using the app
+- **[User guide](#user-guide):** how to use the app. New? Start with [Getting started](Getting-Started.md).
+- **[Developer guide](#developer-guide):** how the app works inside, and how to change, extend and maintain it. Start with the [Developer guide](Developer-Guide.md) page.
+
+## User guide
 
 | Page | What's in it |
 |---|---|
@@ -31,15 +34,20 @@ This wiki covers what every screen does and how it works under the hood. If you'
 | [Troubleshooting](Troubleshooting.md) | Connection problems, missing data, clone adapters |
 | [FAQ](FAQ.md) | Short answers to common questions |
 
-## Working on the code
+## Developer guide
 
 | Page | What's in it |
 |---|---|
-| [Architecture](Architecture.md) | How the app is put together, and how data flows from adapter to gauge |
+| [Start here](Developer-Guide.md) | Setting up, where to change what, a first change step by step, and the words you'll meet |
+| [Architecture](Architecture.md) | The parts, what every file is for, and the rules that hold everywhere |
+| [Code tour](Code-Tour.md) | One reading from the car to a gauge, function by function |
+| [Code recipes](Code-Recipes.md) | Step by step: add a sensor, a calculated value, a setting, a gauge style, a screen, an adapter type |
+| [Debugging](Debugging.md) | From symptom to cause: the adapter log, drive logs, crashes, faults without a car |
+| [Saved data](Saved-Data.md) | What's stored on the phone, and how to change it without losing anyone's data |
 | [Building and testing](Building-and-Testing.md) | Build from source, run the tests, render screenshots |
-| [Code recipes](Code-Recipes.md) | Step-by-step: add a PID, a setting, a calculated value, a transport, a screen |
 | [Protocol notes](Protocol-Notes.md) | ELM327 commands used, adapter quirks, ISO-TP, UDS |
 | [Releasing](Releasing.md) | Versioning, the release workflow and signing keys |
+| [Maintenance](Maintenance.md) | Yearly upkeep, library updates, the signing key, taking the project over |
 
 Contribution guidelines are in [CONTRIBUTING.md](https://github.com/lionblaze55/redline/blob/main/CONTRIBUTING.md).
 

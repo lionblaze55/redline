@@ -26,6 +26,9 @@ jobs:
       - name: Docs (wiki links, generated sensor reference)
         run: python3 tools/check_docs.py
 
+      - name: Code (everything is documented)
+        run: python3 tools/check_code.py
+
       # The store and dashboard tests run on Robolectric, which downloads an Android runtime (about
       # 150 MB) the first time. Keep it between runs, and try once more if the download fails.
       - uses: actions/cache@v4

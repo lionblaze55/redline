@@ -1,6 +1,6 @@
 **[Home](Home.md)**
 
-**Using Redline**
+**User guide**
 - [Getting started](Getting-Started.md)
 - [Choosing an adapter](Choosing-an-Adapter.md)
 - [Connecting](Connecting.md)
@@ -20,15 +20,20 @@
 - [Heavy-duty trucks (J1939)](Heavy-Duty-J1939.md)
 - [Simulator](Simulator.md)
 
-**Reference**
+**User reference**
 - [Settings](Settings-Reference.md)
 - [Sensors](Sensor-Reference.md)
 - [Troubleshooting](Troubleshooting.md)
 - [FAQ](FAQ.md)
 
-**Developers**
+**Developer guide**
+- [Start here](Developer-Guide.md)
 - [Architecture](Architecture.md)
-- [Building and testing](Building-and-Testing.md)
+- [Code tour](Code-Tour.md)
 - [Code recipes](Code-Recipes.md)
+- [Debugging](Debugging.md)
+- [Saved data](Saved-Data.md)
 - [Protocol notes](Protocol-Notes.md)
+- [Building and testing](Building-and-Testing.md)
 - [Releasing](Releasing.md)
+- [Maintenance](Maintenance.md)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the wiki pages in docs/wiki: every link to another page points at a page that exists,
-and every #anchor points at a heading on that page; every source file a page names exists; and
-the generated sensor reference is up to date. Run from anywhere; CI runs it on every push.
+and every #anchor points at a heading on that page; every source file and function a page names
+exists; Architecture describes every source file; and the generated sensor reference is up to date. Run from anywhere; CI runs it on every push.
 
     python3 tools/check_docs.py
 """
@@ -13,7 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 WIKI = ROOT / "docs" / "wiki"
 SRC = ROOT / "app" / "src" / "main" / "java" / "dev" / "redline" / "obd"
-KOTLIN = re.compile(r"`([A-Za-z/]*[A-Za-z]+\.kt)`")
+KOTLIN = re.compile(r"`([A-Za-z0-9/]*[A-Za-z0-9]+\.kt)`")
+FUNCTION = re.compile(r"`(?:[A-Za-z]+\.)*([a-z][A-Za-z0-9]*|[A-Z][A-Za-z]+)\(\)`")
 LINK = re.compile(r"\]\(([^)#\s]+\.md)?(#[^)\s]+)?\)")
 
 
@@ -60,6 +61,16 @@ def main() -> int:
         for ref in sorted(set(KOTLIN.findall(page.read_text()))):
             if (ref not in rel) if "/" in ref else (ref not in names):
                 problems.append(f"{page.name}: mentions {ref}, which doesn't exist")
+    # The same for functions, written as `name()` or `Class.name()`.
+    code = "\n".join(f.read_text() for f in (ROOT / "app" / "src").rglob("*.kt"))
+    functions = set(re.findall(r"\bfun (?:<[^>]*> )?(?:[A-Za-z<>]+\.)?(\w+)\(", code))
+    for page in list(pages.values()) + [ROOT / "CONTRIBUTING.md"]:
+        for name in sorted(set(FUNCTION.findall(page.read_text())) - functions):
+            problems.append(f"{page.name}: mentions {name}(), which doesn't exist")
+    # Every source file has a line in Architecture.
+    described = {ref.split("/")[-1] for ref in KOTLIN.findall(pages["Architecture.md"].read_text())}
+    for missing in sorted(f.name for f in SRC.rglob("*.kt") if f.name not in described):
+        problems.append(f"Architecture.md: doesn't say what {missing} is for")
     for p in problems:
         print(p)
     print(f"Checked {len(pages)} wiki pages: {len(problems)} problem(s).")

@@ -2,6 +2,8 @@
 
 Redline is a single-module Android app written in Kotlin with Jetpack Compose. There's no dependency-injection framework, no database and no network backend; the code is meant to be read top to bottom.
 
+This page is the map. To see the parts working together, take the [code tour](Code-Tour.md).
+
 ## Layers
 
 ```
@@ -17,6 +19,7 @@ Redline is a single-module Android app written in Kotlin with Jetpack Compose. T
 ├──────────────────────────────────────────────────────────────┤
 │ core/ObdManager   connection lifecycle, polling, live values │
 │ core/PollPlan     which PIDs are wanted, and whose turn it is│
+│ core/DriveComputer, DriveRecording, DriveReplay, AlertWatch  │
 │ core/obd          ObdSession, ResponseParser, Pids, Glossary,│
 │                   Dtc, Monitors, J1939, Expression           │
 │ core/elm          ElmConnection: command/response framing    │
@@ -37,41 +40,94 @@ The rule that keeps this maintainable: **nothing in `core/` depends on Compose o
 3. **ObdSession** speaks OBD on top of that: initialisation, protocol detection, supported PID discovery, batched Mode 01 requests, trouble codes, Mode 02/05/06/09, the module scan, custom PIDs, J1939 and CAN monitoring.
 4. **ResponseParser** turns raw adapter output into one `EcuMessage` per ECU, with headers, ISO-TP framing and checksums removed.
 5. **Pids** decodes each PID's bytes into a value in canonical metric units.
-6. **ObdManager** runs the poll loop. Screens call `subscribe(owner, keys)` with the value keys they display; `PollPlan` works out which sensors that needs, `PollScheduler` picks what each request asks for, and the manager decodes the replies, derives calculated values, checks alert rules, writes to the drive log, and publishes `values: StateFlow<Map<String, Double>>`.
+6. **ObdManager** runs the poll loop. Screens call `subscribe(owner, keys)` with the value keys they display; `PollPlan` works out which sensors that needs, `PollScheduler` picks what each request asks for, and the manager decodes the replies and publishes `values: StateFlow<Map<String, Double>>`. On the way they go to `DriveComputer` for the calculated values, `DriveRecording` for the log and `AlertWatch` for alerts.
 7. **Compose screens** collect `values` and convert to display units with `UnitFormatter` at the last moment.
 
 ## Where things live
 
-Paths are relative to `app/src/main/java/dev/redline/obd/`. Each file starts with a comment saying what it is for.
+Paths are relative to `app/src/main/java/dev/redline/obd/`. Each file starts with a comment saying what it is for, and every class and function has one too.
+
+**The app itself**
 
 | File | What's in it |
 |---|---|
-| `RedlineApp.kt` | Builds the store, the manager and the helpers, and connects them. Start here. |
-| `Store.kt` | Everything saved between runs: settings, each car's dashboard, custom PIDs, vehicle profiles, alert rules, the DBC file. |
-| `CarLink.kt` | Which saved car a connection belongs to: recognising it by VIN or by its sensors, asking when it can't tell, and keeping the drive filed under the selected car. |
-| `DashFile.kt` | The shared dashboard file format (share, save, import). |
-| `UpdateChecker.kt` | Asks GitHub for the latest release. |
+| `RedlineApp.kt` | Builds the long-lived objects and connects them. Start here. |
+| `MainActivity.kt` | The one Android activity: hosts the screens, handles full screen and keeping the screen on. |
+| `ObdService.kt` | The "Connected to ..." notification that stops Android from closing the app. No logic. |
+| `Store.kt` | Everything saved between runs. See [Saved data](Saved-Data.md). |
+| `CarLink.kt` | Which saved car a connection belongs to: recognising it by VIN or by its sensors, and asking when it can't tell. |
+| `DashFile.kt` | The dashboard file format, for sharing and for storage. |
+| `UpdateChecker.kt` | Asks GitHub for a newer release. |
 | `PhoneSensors.kt` | GPS, barometer and accelerometer as live values. |
-| `AlertPlayer.kt`, `AutoStartReceiver.kt`, `LiveWidget.kt`, `Integrations.kt` | Alert sounds, starting with the car's Bluetooth, the widget, the Tasker broadcast and HTTP upload. |
-| `core/ObdManager.kt` | One connection from start to finish: connect and reconnect, the poll loop, calculated values and the trip computer, when a drive starts and ends, replay. |
-| `core/PollPlan.kt` | `PollPlan`: which sensors are wanted right now. `PollScheduler`: what the next request asks for, with one rule for every car. Pure, so both are unit-tested directly. |
-| `core/obd/Pids.kt` | Every standard PID and calculated value: key, name, gauge label, unit, range, formula. |
-| `core/obd/Glossary.kt` | The plain-language explanation shown when a gauge is tapped. |
-| `core/obd/ObdSession.kt`, `ResponseParser.kt` | Talking OBD to the car, and turning raw adapter output into messages. |
-| `core/obd/Dtc.kt`, `Monitors.kt`, `J1939.kt`, `Expression.kt` | Trouble codes and readiness, on-board test results, heavy-duty trucks, custom PID formulas. |
-| `core/data/Models.kt` | Settings, vehicle profile, dashboard page and tile, units, and which values a car can provide. |
-| `core/data/AutoDash.kt`, `VehicleDb.kt` | The Auto dashboard layout, and the year/make/model car list. |
-| `core/data/Sessions.kt` | Recording drives, reading them back, CSV export. |
-| `core/perf/Performance.kt` | Sprint and drag timers, road dyno, speed-density airflow, speedometer error. |
-| `core/perf/Terrain.kt` | Grade, climb, the barometer's speed correction, and the expected-fuel model. |
-| `ui/RedlineRoot.kt` | The five tabs and the status bar at the top. |
-| `ui/screens/Dashboard.kt`, `DashCars.kt` | Dashboard pages, edit mode, Dashboard mode; the car switcher and the ⋮ menu. |
-| `ui/screens/Live.kt`, `Diagnose.kt`, `DiagnoseExtras.kt`, `Sessions.kt`, `DriveTerrain.kt` | The Live data, Diagnose and Logs tabs. |
-| `ui/screens/More.kt` | The More menu, plus Settings, Custom PIDs, the adapter console and About. |
-| `ui/screens/Vehicles.kt`, `VehiclePicker.kt`, `AlertsScreen.kt`, `IntegrationsScreen.kt`, `PerformanceSuite.kt`, `CanMonitor.kt` | The other pages under More, one file each. |
-| `ui/components/` | Gauges and charts, shared rows and panels, the route map, the update dialog, the alert banner. |
+| `AlertPlayer.kt` | Alert tones and speech. |
+| `AutoStartReceiver.kt` | Connects when the car's own Bluetooth does. |
+| `LiveWidget.kt` | The home-screen widget. |
+| `Integrations.kt` | The Tasker broadcast and HTTP upload. |
+| `Links.kt` | Project links, and two small helpers. |
 
-`tools/check_docs.py` fails the build if a wiki page names a source file that doesn't exist, so this table can't quietly go out of date.
+**`core/`: talking to the car, without any screens**
+
+| File | What's in it |
+|---|---|
+| `core/ObdManager.kt` | One connection from start to finish: connecting and reconnecting, the poll loop, a car that goes silent, and the live values every screen reads. |
+| `core/ConnState.kt` | The small types it publishes: connection state, log lines. |
+| `core/PollPlan.kt` | `PollPlan`: which sensors are wanted right now. `PollScheduler`: what the next request asks for, with one rule for every car. |
+| `core/DriveComputer.kt` | Calculated values (boost, fuel, power, range, grade) and the trip computer. |
+| `core/DriveRecording.kt` | When a drive starts, pauses and ends. |
+| `core/DriveReplay.kt` | Playing a drive back on the gauges. |
+| `core/AlertWatch.kt` | Noticing that a value has crossed an alert's limit. |
+| `core/transport/Transport.kt` | What every kind of link has to provide, and how an adapter is remembered. |
+| `core/transport/ClassicBtTransport.kt`, `BleTransport.kt`, `WifiTransport.kt` | The three real links. |
+| `core/transport/DemoTransport.kt` | The simulator: a software ELM327 with a car behind it. |
+| `core/elm/ElmConnection.kt` | Sending one command and collecting its reply. |
+| `core/obd/ObdSession.kt` | Talking OBD: connecting, polling, trouble codes, freeze frame, the module scan, J1939. |
+| `core/obd/ResponseParser.kt` | Turning the adapter's text into messages, and the list of protocols. |
+| `core/obd/Pids.kt` | Every standard sensor and calculated value: key, name, gauge label, unit, range, formula. |
+| `core/obd/Glossary.kt` | The plain explanation shown when a gauge is tapped. |
+| `core/obd/Dtc.kt` | Trouble codes and their meanings, and emissions readiness. |
+| `core/obd/Monitors.kt` | On-board test results (Mode 05 and 06). |
+| `core/obd/J1939.kt` | Heavy-duty trucks. |
+| `core/obd/Expression.kt` | The equations in custom PIDs. |
+| `core/data/Models.kt` | Settings, cars, dashboard pages, alerts, units, and which values a car can provide. |
+| `core/data/AutoDash.kt` | The Auto dashboard's layout. |
+| `core/data/VehicleDb.kt` | The year, make and model list. |
+| `core/data/Sessions.kt` | Drive files: writing, reading, CSV export. Also the history behind live graphs. |
+| `core/data/TorqueCsv.kt` | Importing and exporting custom PIDs. |
+| `core/can/Dbc.kt` | DBC files and the CAN monitor. |
+| `core/perf/Performance.kt` | Sprint, drag and brake timers, the road dyno, airflow formulas, speedometer error. |
+| `core/perf/Terrain.kt` | Grade, climb, the barometer's speed correction, and the expected-fuel model. |
+| `core/update/Updates.kt` | Comparing versions and reading GitHub's list of releases. |
+
+**`ui/`: the screens**
+
+| File | What's in it |
+|---|---|
+| `ui/RedlineRoot.kt` | The five tabs and the status bar at the top. |
+| `ui/theme/Theme.kt` | Colours and type. |
+| `ui/components/Common.kt` | The shared pieces: panels, rows, switches, the "are you sure?" dialog. Look here before writing one. |
+| `ui/components/Gauges.kt` | The four gauge styles, and the line chart. |
+| `ui/components/RouteMap.kt`, `AlertBanner.kt`, `Updates.kt` | The route map, the alert banner, the update popup and its settings. |
+| `ui/screens/Dashboard.kt` | The Dashboard tab and its edit mode. |
+| `ui/screens/DashCars.kt` | The bar above it: the car switcher, the ⋮ menu, "Which car is this?". |
+| `ui/screens/TileEditor.kt` | Adding or changing one gauge. |
+| `ui/screens/DashboardMode.kt` | Full-screen Dashboard mode and the HUD. |
+| `ui/screens/ConnectSheet.kt` | Choosing an adapter. |
+| `ui/screens/Live.kt` | The Live data tab. |
+| `ui/screens/Diagnose.kt`, `DiagnoseExtras.kt` | The Diagnose tab; its module scan and test results. |
+| `ui/screens/Sessions.kt` | The Logs tab: the list of drives. |
+| `ui/screens/DriveViewer.kt`, `DriveTerrain.kt` | One drive: charts, map, summary, export; its climb and fuel use. |
+| `ui/screens/More.kt` | The More menu. Each page under it has a file of its own: |
+| `ui/screens/SettingsScreen.kt` | Settings |
+| `ui/screens/Vehicles.kt`, `VehiclePicker.kt` | Cars, and choosing one by year, make and model |
+| `ui/screens/AlertsScreen.kt` | Alerts |
+| `ui/screens/PerformanceSuite.kt` | Performance |
+| `ui/screens/CustomPidsScreen.kt` | Custom PIDs |
+| `ui/screens/CanMonitor.kt` | CAN bus monitor |
+| `ui/screens/ConsoleScreen.kt` | Adapter console |
+| `ui/screens/IntegrationsScreen.kt` | Automation and sharing |
+| `ui/screens/AboutScreen.kt` | About |
+
+`tools/check_docs.py` fails the build if a file is missing from this list or no longer exists, so it can't go out of date.
 
 ## Value keys
 
@@ -83,11 +139,9 @@ Values are stored and processed in canonical metric units: km/h, °C, kPa, L, g/
 
 ## State and persistence
 
-- `Store` keeps settings, each car's dashboard pages, custom PIDs, vehicle profiles and alert rules in SharedPreferences, each exposed as a `StateFlow`. Every setter writes through immediately. Readers fall back to defaults for anything missing, so updates never break existing installs.
-- `SessionStore` writes drive logs to `filesDir/sessions` as long-format CSV plus a properties file. See [Drive logs](Drive-Logs.md#how-logs-are-stored).
-- The loaded DBC file is kept as `filesDir/current.dbc`.
+`Store` keeps settings, cars, dashboards, custom PIDs and alerts, and `SessionStore` keeps drives. [Saved data](Saved-Data.md) says where, in what form, and how to change it safely.
 
-`ObdManager` takes its dependencies as lambdas (`settings: () -> AppSettings` and so on). It always reads the current value without needing change notifications, and tests can pass fakes.
+`ObdManager` is given functions (`settings: () -> AppSettings` and so on) and not values. It always sees the current ones without having to be told about changes, and tests can pass their own.
 
 ## Threads and coroutines
 
@@ -101,7 +155,8 @@ Values are stored and processed in canonical metric units: km/h, °C, kPa, L, g/
 - `ParserTest`: raw adapter output samples through the parser and decoders.
 - `EndToEndTest` and `FeaturesTest`: `ObdSession` against `DemoTransport`, the software ELM327, with realistic delays off.
 - `ObdManagerTest`: the whole manager against the simulator: what gets polled, trip totals, ignition off, stalls, when a drive ends, reconnecting.
-- `LogicTest`: the pure pieces on their own: the poll plan, speedometer error, the spike filter, live terrain.
+- `LogicTest`: the pure pieces on their own: the poll plan and scheduler, speedometer error, the spike filter, live terrain.
+- `DriveComputerTest`: the calculated values and the trip computer.
 - `TerrainTest`: grade, climb, the barometer's speed correction and the fuel model.
 - `CarLinkTest`: recognising a car by VIN or by its sensors, the "which car is this?" question, and a drive following a change of car.
 - `DashboardsTest`: the Auto dashboard, per-car dashboards, the dashboard file format and the car list.

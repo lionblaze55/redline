@@ -86,25 +86,26 @@ cd redline
 ./gradlew :app:testDebugUnitTest -Pscreens=true --tests '*ScreenshotTest*'   # renders screens to app/build/screens
 ```
 
-Before sending a pull request, also run `python3 tools/check_docs.py` (wiki links and the generated sensor reference). [CONTRIBUTING.md](CONTRIBUTING.md) has the ground rules, and the wiki's [architecture](docs/wiki/Architecture.md) and [code recipes](docs/wiki/Code-Recipes.md) pages explain how to make common changes.
+Before sending a pull request, also run `python3 tools/check_code.py` and `python3 tools/check_docs.py`. [CONTRIBUTING.md](CONTRIBUTING.md) has the ground rules.
 
 Releases are built by GitHub Actions when `versionName` in `app/build.gradle.kts` changes on `main`; see [Releasing](docs/wiki/Releasing.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## How the code is laid out
 
 ```
-core/transport   ClassicBt (SPP + insecure + channel-1 fallbacks), Ble (known UART layouts + auto-detect), Wifi, Demo
-core/elm         ElmConnection: prompt framing, fragmentation, echo stripping, timeout resync
-core/obd         Monitors (Mode 05/06/09), J1939 decoding, ResponseParser (headers, ISO-TP, legacy), ObdSession (init/negotiation, polling, DTCs, VIN, freeze frame,
-                 custom PIDs), Pids (SAE J1979 table), Dtc (+ descriptions, readiness), Expression (Torque equations)
-core/data        Units/formatting, settings, vehicle profiles, car list, Auto dashboard, alerts, session recording, CSV export, Torque CSV import
-core/can         DBC parser/decoder and CAN monitor helpers
-core/perf        Drag/sprint/brake timers, road dyno, speed-density airflow, terrain and fuel model
-core/ObdManager  connection lifecycle, poll planning by subscription, derived values, trip computer
-ui/              Compose screens and Canvas gauges
+core/transport   the links: Bluetooth, BLE, Wi-Fi, the simulator
+core/elm         one command, one reply
+core/obd         the OBD protocol, sensors and their formulas, trouble codes
+core/data        settings, cars, dashboards, units, drive files
+core/can         DBC files and the CAN monitor
+core/perf        timers, dyno, terrain and fuel model
+core/            the connection, polling, calculated values, when drives start and end
+ui/              the screens and gauges
 ```
 
-Nothing in `core/` depends on Compose, and apart from the Android transports it's plain Kotlin, so it all runs in ordinary JVM tests.
+Nothing in `core/` depends on the screens, and apart from the Android transports it's plain Kotlin, so it all runs in ordinary tests.
+
+The wiki's [developer guide](docs/wiki/Developer-Guide.md) takes it from there: setting up, what every file is for, a first change step by step, debugging, and yearly upkeep.
 
 ## Adapter tips
 

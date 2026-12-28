@@ -10,11 +10,13 @@ Reports of adapters and cars that *work* are useful too; use the "Adapter or car
 
 ## Working on the code
 
-Start with these wiki pages (the source is in [`docs/wiki/`](docs/wiki/)):
+Start with the [Developer guide](docs/wiki/Developer-Guide.md): how to set up, where to change what, and a first change step by step. The other pages, all in [`docs/wiki/`](docs/wiki/):
 
-- [Architecture](docs/wiki/Architecture.md): how the app is put together, how data flows, and a table of which file holds what.
+- [Architecture](docs/wiki/Architecture.md): how the app is put together, and a table of which file holds what.
+- [Code tour](docs/wiki/Code-Tour.md): one reading from the car to a gauge.
 - [Building and testing](docs/wiki/Building-and-Testing.md): build, tests, screenshots, CI.
 - [Code recipes](docs/wiki/Code-Recipes.md): step-by-step guides for common changes, such as adding a PID, a setting or a transport.
+- [Debugging](docs/wiki/Debugging.md): reading an adapter log, and reproducing faults without a car.
 - [Protocol notes](docs/wiki/Protocol-Notes.md): ELM327 commands, adapter quirks, ISO-TP and UDS.
 
 ### Ground rules
@@ -32,6 +34,7 @@ Start with these wiki pages (the source is in [`docs/wiki/`](docs/wiki/)):
 
 ```
 ./gradlew :app:testDebugUnitTest
+python3 tools/check_code.py
 python3 tools/check_docs.py
 ```
 
@@ -41,7 +44,7 @@ Keep pull requests focused: one fix or feature each is much easier to review.
 
 ### Code style
 
-Follow the existing style; `.editorconfig` sets the basics. In short: Kotlin official style, 4-space indents, trailing commas, KDoc on public classes and on anything non-obvious. Comments explain *why* (a protocol rule, an adapter quirk), not what the next line does.
+Follow the existing style; `.editorconfig` sets the basics. In short: Kotlin official style, 4-space indents, trailing commas, a comment above every class and function other files can use (`tools/check_code.py` checks). Comments explain *why* (a protocol rule, an adapter quirk), not what the next line does.
 
 ## Releases
 
