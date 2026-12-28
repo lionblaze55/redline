@@ -4,6 +4,8 @@ All notable changes to Redline. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## [0.5.10] - 2026-12-28
+
 ### Changed
 - For developers: the biggest files are split up so each has one job, and every class and function says what it's for. The wiki now has a user guide and a developer guide, with new pages on getting started, how the code works, debugging, saved data and yearly upkeep.
 - Crash reports from released versions show readable names and line numbers.
