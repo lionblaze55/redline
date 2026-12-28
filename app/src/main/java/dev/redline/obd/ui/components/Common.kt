@@ -20,14 +20,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.redline.obd.ui.theme.LocalGauge
 import java.util.Locale
 
 @Composable
@@ -138,3 +142,20 @@ fun EmptyState(title: String, body: String, modifier: Modifier = Modifier, actio
 
 /** A number for an edit box: one decimal, without a trailing ".0" (2.0 → "2", 1.84 → "1.8"). */
 fun fmt1(v: Double): String = String.format(Locale.US, "%.1f", v).removeSuffix(".0")
+
+/** The thin line between rows of a [Panel]. */
+@Composable
+fun RowDivider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+/**
+ * "Are you sure?" with Cancel and one action. [danger] colours the action red, for things that can't be
+ * undone. The caller hides the dialog in both [onDismiss] and [onConfirm].
+ */
+@Composable
+fun ConfirmDialog(title: String, text: String, action: String, onDismiss: () -> Unit, danger: Boolean = false, onConfirm: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(title) },
+    text = { Text(text) },
+    confirmButton = { TextButton(onClick = onConfirm) { Text(action, color = if (danger) LocalGauge.current.alarm else Color.Unspecified) } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+)

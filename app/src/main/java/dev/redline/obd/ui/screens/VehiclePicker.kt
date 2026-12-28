@@ -19,7 +19,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,9 +44,10 @@ import dev.redline.obd.core.data.VehicleDb
 import dev.redline.obd.core.data.VehicleProfile
 import dev.redline.obd.core.obd.Quantity
 import dev.redline.obd.ui.components.Panel
+import dev.redline.obd.ui.components.RowDivider
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 /** The bundled list is read once (about 38,000 lines, a fraction of a second) and kept. */
 @Volatile private var loadedDb: VehicleDb? = null
@@ -136,7 +136,7 @@ fun VehiclePickerDialog(
                                     Text(label, style = MaterialTheme.typography.bodyLarge)
                                     if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                RowDivider()
                             }
                             item {
                                 Text("US-market cars and light trucks, ${d.years.last()}–${d.years.first()}, from the EPA's fuel economy data.",

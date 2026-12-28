@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -58,6 +57,7 @@ import dev.redline.obd.ui.components.ChartSeries
 import dev.redline.obd.ui.components.EmptyState
 import dev.redline.obd.ui.components.LineChart
 import dev.redline.obd.ui.components.Panel
+import dev.redline.obd.ui.components.RowDivider
 import dev.redline.obd.ui.components.Sparkline
 import dev.redline.obd.ui.theme.LocalGauge
 import dev.redline.obd.ui.theme.Numeric
@@ -102,7 +102,7 @@ fun LiveScreen(app: RedlineApp) {
     fun Rows(list: List<Metric>, isHidden: Boolean = false) {
         Panel(padding = false) {
             list.forEachIndexed { i, m ->
-                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (i > 0) RowDivider()
                 MetricRow(app, m, values[m.key], fmt, g.accent, isHidden, expanded == m.key, settings) {
                     expanded = if (expanded == m.key) null else m.key
                 }

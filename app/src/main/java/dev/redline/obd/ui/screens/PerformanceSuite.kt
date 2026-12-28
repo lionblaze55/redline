@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +55,7 @@ import dev.redline.obd.ui.components.ChoiceRow
 import dev.redline.obd.ui.components.EmptyState
 import dev.redline.obd.ui.components.LineChart
 import dev.redline.obd.ui.components.Panel
+import dev.redline.obd.ui.components.RowDivider
 import dev.redline.obd.ui.components.SectionLabel
 import dev.redline.obd.ui.components.Segmented
 import dev.redline.obd.ui.theme.LocalGauge
@@ -136,7 +136,7 @@ private fun SprintTab(app: RedlineApp, imperial: Boolean) {
         })
         if (runs.isNotEmpty()) {
             SectionLabel("Runs", Modifier.fillMaxWidth())
-            Panel(padding = false) { runs.forEachIndexed { i, r -> if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant); KeyValue(r.first, String.format(Locale.US, "%.2f s", r.second)) } }
+            Panel(padding = false) { runs.forEachIndexed { i, r -> if (i > 0) RowDivider(); KeyValue(r.first, String.format(Locale.US, "%.2f s", r.second)) } }
         }
         Hint("Accuracy depends on how often the car reports speed (usually 5–20 times a second); start and finish are interpolated. Only test where it's legal and safe.")
     }
@@ -165,7 +165,7 @@ private fun DragTab(app: RedlineApp) {
                 Spacer(Modifier.height(12.dp))
                 Panel(padding = false) {
                     DragTimer.DEFAULT_SPLITS.forEachIndexed { i, (label, _) ->
-                        if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        if (i > 0) RowDivider()
                         val sp = timer.splits.firstOrNull { it.label == label }
                         KeyValue(label, sp?.let { String.format(Locale.US, "%.2f s @ %s", it.seconds, fmt.withUnit(Pids.byPid[0x0D]!!.metric(), it.trapKmh)) } ?: "—")
                     }

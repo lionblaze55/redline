@@ -13,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -110,7 +109,7 @@ fun UpdateSettings(app: RedlineApp) {
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        RowDivider()
         ToggleRow("Check for updates on launch", "Asks GitHub for the latest release when the app opens", s.checkUpdatesOnLaunch) { v ->
             app.store.update { it.copy(checkUpdatesOnLaunch = v) }
         }

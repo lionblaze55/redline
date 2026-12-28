@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,6 +50,7 @@ import dev.redline.obd.core.data.Tile
 import dev.redline.obd.core.data.TileStyle
 import dev.redline.obd.ui.components.NavRow
 import dev.redline.obd.ui.components.Panel
+import dev.redline.obd.ui.components.RowDivider
 import dev.redline.obd.ui.components.fmt1
 import dev.redline.obd.ui.theme.LocalGauge
 import dev.redline.obd.ui.theme.Numeric
@@ -89,14 +89,14 @@ fun CanMonitorContent(app: RedlineApp, autoMonitor: Boolean = false) {
                 NavRow("Signal definitions (DBC)", dbc?.let { "${it.name} · ${it.messages.size} messages · ${it.allSignals.size} signals" } ?: "None loaded",
                     trailing = if (dbc == null) "Load" else "Replace") { picker.launch(arrayOf("*/*")) }
                 if (dbc != null) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    RowDivider()
                     NavRow("Use the simulator's demo DBC", "Matches the built-in CAN simulator") {
                         app.store.setDbc("redline-demo.dbc", ctx.assets.open("redline-demo.dbc").bufferedReader().readText())
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    RowDivider()
                     NavRow("Remove DBC") { app.store.setDbc("", null) }
                 } else {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    RowDivider()
                     NavRow("Load the demo DBC", "Matches the built-in CAN simulator") {
                         app.store.setDbc("redline-demo.dbc", ctx.assets.open("redline-demo.dbc").bufferedReader().readText())
                     }

@@ -1,3 +1,7 @@
+/*
+ * The car side of the dashboard: the bar with the car switcher and the ⋮ menu, and the dialogs for
+ * adding a car and for "Which car is this?".
+ */
 package dev.redline.obd.ui.screens
 
 import android.content.Context
@@ -13,13 +17,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -55,7 +59,7 @@ import dev.redline.obd.core.data.DashPage
 import dev.redline.obd.core.data.UnitFormatter
 import dev.redline.obd.core.data.VehicleProfile
 import dev.redline.obd.core.transport.ConnectTarget
-import dev.redline.obd.ui.theme.LocalGauge
+import dev.redline.obd.ui.components.ConfirmDialog
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -65,104 +69,119 @@ import java.io.InputStream
  *
  * Every vehicle has its own dashboard, so the car name is the one switcher for both. On the right,
  * the pencil changes the layout ([onEdit]; the dashboard screen decides whether that means edit
- * mode or offering to customize an Auto layout), and the ⋮ menu holds what applies to the
- * dashboard as a whole: go back to Auto, copy another car's, and share, save or import it as a
- * file (format in [DashFile]).
+ * mode or offering to customize an Auto layout), and the ⋮ menu holds what applies to the dashboard
+ * as a whole.
  */
 @Composable
 fun CarBar(app: RedlineApp, editing: Boolean, onEdit: () -> Unit) {
-    val ctx = LocalContext.current
     val profiles by app.store.profiles.collectAsState()
     val settings by app.store.settings.collectAsState()
     val isAuto by app.store.dashIsAuto.collectAsState()
-    val pages by app.store.pages.collectAsState()
+    val car = profiles.firstOrNull { it.id == settings.activeProfile } ?: profiles.first()
+
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The car name and Auto badge take all the width the buttons don't need, so those sit at the right edge.
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f, fill = false)) { CarSwitcher(app, car, profiles) }
+            if (isAuto) Text(
+                "Auto",
+                Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 10.dp, vertical = 3.dp),
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onEdit) {
+            Icon(if (editing) Icons.Filled.Check else Icons.Filled.Edit, if (editing) "Done" else "Edit layout")
+        }
+        DashboardMenu(app, car, profiles, isAuto)
+    }
+}
+
+/** The car's name, which opens a list of the saved cars. */
+@Composable
+private fun CarSwitcher(app: RedlineApp, car: VehicleProfile, profiles: List<VehicleProfile>) {
+    val ctx = LocalContext.current
     val state by app.obd.state.collectAsState()
     val vehicle by app.obd.vehicle.collectAsState()
-    val car = profiles.firstOrNull { it.id == settings.activeProfile } ?: profiles.first()
-    val fmt = remember(settings) { UnitFormatter(settings) }
-
-    var carMenu by remember { mutableStateOf(false) }
-    var dashMenu by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
-    var copying by remember { mutableStateOf(false) }
-    var confirmReset by remember { mutableStateOf(false) }
-    var incoming by remember { mutableStateOf<Pair<String, List<DashPage>>?>(null) }
-
     // The connected car's VIN, if it reported one, no saved vehicle has it yet, and it isn't the simulator.
-    val vin = vehicle?.vin?.takeIf { v ->
-        v.isNotBlank() && (state as? ConnState.Connected)?.target !is ConnectTarget.Demo && state is ConnState.Connected && profiles.none { it.vin == v }
+    val connectedTo = (state as? ConnState.Connected)?.target
+    val newVin = vehicle?.vin?.takeIf { v ->
+        v.isNotBlank() && connectedTo != null && connectedTo !is ConnectTarget.Demo && profiles.none { it.vin == v }
     }
 
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+    Row(Modifier.clip(RoundedCornerShape(50)).clickable { open = true }.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(car.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Icon(Icons.Filled.ArrowDropDown, "Choose car")
+    }
+    DropdownMenu(open, { open = false }) {
+        profiles.forEach { p ->
+            DropdownMenuItem(
+                text = { Column {
+                    Text(p.name)
+                    if (p.spec.isNotBlank()) Text(p.spec, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } },
+                leadingIcon = { if (p.id == car.id) Icon(Icons.Filled.Check, null, Modifier.size(18.dp)) else Spacer(Modifier.width(18.dp)) },
+                onClick = { open = false; app.store.update { it.copy(activeProfile = p.id) } },
+            )
+        }
+        HorizontalDivider()
+        if (newVin != null) DropdownMenuItem({ Text("The connected car is ${car.name}") }, {
+            open = false
+            app.cars.thisIs(car.id)
+            toast(ctx, "Redline will switch to ${car.name} when it sees this car")
+        })
+        DropdownMenuItem({ Text("Add a car…") }, { open = false; adding = true })
+    }
+    if (adding) AddCarDialog(app, newVin ?: "") { adding = false }
+}
+
+/**
+ * The ⋮ menu: go back to Auto, copy another car's dashboard, and share, save or import one as a file
+ * (format in [DashFile]). Everything that replaces a dashboard asks first.
+ */
+@Composable
+private fun DashboardMenu(app: RedlineApp, car: VehicleProfile, profiles: List<VehicleProfile>, isAuto: Boolean) {
+    val ctx = LocalContext.current
+    val pages by app.store.pages.collectAsState()
+    var open by remember { mutableStateOf(false) }
+    var copying by remember { mutableStateOf(false) }
+    var confirmReset by remember { mutableStateOf(false) }
+    // A dashboard read from a file, waiting for the user to confirm: its name and pages.
+    var incoming by remember { mutableStateOf<Pair<String, List<DashPage>>?>(null) }
+
+    val saveTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
             val ok = runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { it.write(DashFile.encode(car.name, pages).toByteArray()) } }.isSuccess
             toast(ctx, if (ok) "Dashboard saved" else "Couldn't save the file")
         }
     }
-    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val importFrom = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val found = readDashboard(ctx, uri)
             if (found == null) toast(ctx, "That isn't a Redline dashboard file") else incoming = found
         }
     }
 
-    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-      // The car name and Auto badge take all the width the ⋮ button doesn't need, so the button sits at the right edge.
-      Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f, fill = false)) {
-            Row(Modifier.clip(RoundedCornerShape(50)).clickable { carMenu = true }.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(car.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                Icon(Icons.Filled.ArrowDropDown, "Choose car")
-            }
-            DropdownMenu(carMenu, { carMenu = false }) {
-                profiles.forEach { p ->
-                    DropdownMenuItem(
-                        text = { Column {
-                            Text(p.name)
-                            if (p.spec.isNotBlank()) Text(p.spec, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        } },
-                        leadingIcon = { if (p.id == car.id) Icon(Icons.Filled.Check, null, Modifier.size(18.dp)) else Spacer(Modifier.width(18.dp)) },
-                        onClick = { carMenu = false; app.store.update { it.copy(activeProfile = p.id) } },
-                    )
-                }
-                HorizontalDivider()
-                if (vin != null) DropdownMenuItem({ Text("The connected car is ${car.name}") }, {
-                    carMenu = false
-                    app.cars.thisIs(car.id)
-                    toast(ctx, "Redline will switch to ${car.name} when it sees this car")
-                })
-                DropdownMenuItem({ Text("Add a car…") }, { carMenu = false; adding = true })
-            }
-        }
-        if (isAuto) Text("Auto", Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(horizontal = 10.dp, vertical = 3.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
-        IconButton(onClick = onEdit) {
-            Icon(if (editing) Icons.Filled.Check else Icons.Filled.Edit, if (editing) "Done" else "Edit layout")
-        }
-        Box {
-            IconButton(onClick = { dashMenu = true }) { Icon(Icons.Filled.MoreVert, "Dashboard options") }
-            DropdownMenu(dashMenu, { dashMenu = false }) {
-                if (!isAuto) DropdownMenuItem({ Text("Reset to Auto") }, { dashMenu = false; confirmReset = true })
-                if (profiles.size > 1) DropdownMenuItem({ Text("Copy from another car…") }, { dashMenu = false; copying = true })
-                HorizontalDivider()
-                DropdownMenuItem({ Text("Share") }, { dashMenu = false; share(ctx, car.name, pages) })
-                DropdownMenuItem({ Text("Save to a file") }, { dashMenu = false; save.launch(fileName(car.name)) })
-                DropdownMenuItem({ Text("Import from a file") }, { dashMenu = false; open.launch(arrayOf("application/json", "text/*", "application/octet-stream")) })
-            }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, "Dashboard options") }
+        DropdownMenu(open, { open = false }) {
+            if (!isAuto) DropdownMenuItem({ Text("Reset to Auto") }, { open = false; confirmReset = true })
+            if (profiles.size > 1) DropdownMenuItem({ Text("Copy from another car…") }, { open = false; copying = true })
+            HorizontalDivider()
+            DropdownMenuItem({ Text("Share") }, { open = false; share(ctx, car.name, pages) })
+            DropdownMenuItem({ Text("Save to a file") }, { open = false; saveTo.launch(fileName(car.name)) })
+            DropdownMenuItem({ Text("Import from a file") }, { open = false; importFrom.launch(arrayOf("application/json", "text/*", "application/octet-stream")) })
         }
     }
 
-    if (adding) AddCarDialog(app, vin ?: "") { adding = false }
-
-    if (confirmReset) AlertDialog(
-        onDismissRequest = { confirmReset = false },
-        title = { Text("Reset to Auto?") },
-        text = { Text("${car.name}'s pages and gauges are replaced by the Auto layout, which follows the sensors the car reports. Your layout is lost unless you've shared or saved it.") },
-        confirmButton = { TextButton(onClick = { app.store.resetDashToAuto(); confirmReset = false }) { Text("Reset", color = LocalGauge.current.alarm) } },
-        dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
-    )
+    if (confirmReset) ConfirmDialog(
+        "Reset to Auto?",
+        "${car.name}'s pages and gauges are replaced by the Auto layout, which follows the sensors the car reports. " +
+            "Your layout is lost unless you've shared or saved it.",
+        "Reset", danger = true, onDismiss = { confirmReset = false },
+    ) { app.store.resetDashToAuto(); confirmReset = false }
     if (copying) AlertDialog(
         onDismissRequest = { copying = false },
         title = { Text("Copy a dashboard to ${car.name}") },
@@ -179,19 +198,18 @@ fun CarBar(app: RedlineApp, editing: Boolean, onEdit: () -> Unit) {
         dismissButton = { TextButton(onClick = { copying = false }) { Text("Cancel") } },
     )
     incoming?.let { (name, newPages) ->
-        AlertDialog(
-            onDismissRequest = { incoming = null },
-            title = { Text("Import \"$name\"?") },
-            text = { Text("${newPages.size} page${if (newPages.size == 1) "" else "s"} with ${newPages.sumOf { it.tiles.size }} gauges. " +
-                "This replaces ${car.name}'s current dashboard. Gauges for sensors this phone doesn't know (custom PIDs, CAN signals) will be empty.") },
-            confirmButton = { TextButton(onClick = { app.store.setPages(newPages); incoming = null }) { Text("Import") } },
-            dismissButton = { TextButton(onClick = { incoming = null }) { Text("Cancel") } },
-        )
+        ConfirmDialog(
+            "Import \"$name\"?",
+            "${newPages.size} page${if (newPages.size == 1) "" else "s"} with ${newPages.sumOf { it.tiles.size }} gauges. " +
+                "This replaces ${car.name}'s current dashboard. Gauges for sensors this phone doesn't know (custom PIDs, CAN signals) will be empty.",
+            "Import", onDismiss = { incoming = null },
+        ) { app.store.setPages(newPages); incoming = null }
     }
 }
 
 private fun toast(ctx: Context, text: String) = Toast.makeText(ctx, text, Toast.LENGTH_LONG).show()
 
+/** A safe file name for [car]'s dashboard. */
 private fun fileName(car: String) =
     car.replace(Regex("[^\\p{L}\\p{N} ._-]"), "").trim().ifBlank { "dashboard" }.take(50) + DashFile.EXTENSION
 

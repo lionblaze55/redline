@@ -166,7 +166,7 @@ class ObdManagerTest {
     }
 
     @Test fun `losing the signal at speed doesn't end the drive`() = run(record = true) { m ->
-        m.driveEndMs = 300
+        m.drives.endAfterMs = 300
         m.subscribe("dash", setOf("01.0C"))
         withTimeout(30_000) { m.values.first { (it["01.0D"] ?: 0.0) > 20 } }
         val drive = m.recordingId!!
@@ -185,7 +185,7 @@ class ObdManagerTest {
     }
 
     @Test fun `a lost signal that never comes back is saved in the end`() = run(record = true) { m ->
-        m.lostEndMs = 1_000; m.retryStepMs = 200; m.slowRetryMs = 300
+        m.drives.giveUpAfterMs = 1_000; m.retryStepMs = 200; m.slowRetryMs = 300
         m.subscribe("dash", setOf("01.0C"))
         withTimeout(30_000) { m.values.first { (it["01.0D"] ?: 0.0) > 20 } }
         car.ignitionOn = false; carSilent = true
@@ -219,7 +219,7 @@ class ObdManagerTest {
     }
 
     @Test fun `a drive ends when the car is switched off and a new one starts when it comes back`() = run(record = true) { m ->
-        m.driveEndMs = 1_500
+        m.drives.endAfterMs = 1_500
         m.subscribe("dash", setOf("01.0C"))
         m.waitFor("01.0C")
         val first = m.recordingId!!

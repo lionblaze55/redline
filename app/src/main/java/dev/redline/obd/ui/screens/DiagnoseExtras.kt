@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,6 +42,7 @@ import dev.redline.obd.core.obd.ObdProtocol
 import dev.redline.obd.core.obd.ObdSession
 import dev.redline.obd.core.obd.TestResult
 import dev.redline.obd.ui.components.Panel
+import dev.redline.obd.ui.components.RowDivider
 import dev.redline.obd.ui.components.SectionLabel
 import dev.redline.obd.ui.components.StatusDot
 import dev.redline.obd.ui.theme.LocalGauge
@@ -89,7 +89,7 @@ fun ModulesSection(app: RedlineApp, protocol: ObdProtocol, autoScan: Boolean = f
         } else {
             if (list.isEmpty()) Text("No modules answered.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             list.forEachIndexed { i, m ->
-                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (i > 0) RowDivider()
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         StatusDot(if (m.dtcs.any { it.kind == DtcKind.STORED }) g.warn else g.good)
@@ -112,7 +112,7 @@ fun ModulesSection(app: RedlineApp, protocol: ObdProtocol, autoScan: Boolean = f
                     }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            RowDivider()
             TextButton(onClick = { modules = null }, Modifier.padding(horizontal = 8.dp)) { Text("Scan again") }
         }
     }
@@ -180,7 +180,7 @@ fun TestResultsSection(app: RedlineApp, protocol: ObdProtocol, autoRead: Boolean
                 Modifier.padding(16.dp, 14.dp, 16.dp, 4.dp), style = MaterialTheme.typography.titleSmall, color = if (failed == 0) g.good else g.warn,
             )
             r.groupBy { it.group }.forEach { (group, tests) ->
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                RowDivider()
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                     Text(group, style = MaterialTheme.typography.labelLarge)
                     tests.forEach { t -> TestRow(t) }
@@ -226,9 +226,9 @@ fun EmissionsInfoSection(app: RedlineApp, protocol: ObdProtocol) {
         } else {
             if (i.cvns.isEmpty() && i.ipt.isEmpty()) Text("Not reported by this car.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (i.cvns.isNotEmpty()) KeyValue("Calibration checksum", i.cvns.joinToString(", "))
-            i.iptGeneral.forEach { (k, v) -> HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant); KeyValue(k, v.toString()) }
+            i.iptGeneral.forEach { (k, v) -> RowDivider(); KeyValue(k, v.toString()) }
             i.ipt.filter { it.conditions > 0 }.forEach { p ->
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                RowDivider()
                 KeyValue(p.name + " ratio", String.format(Locale.US, "%.2f  (%d / %d)", p.ratio, p.completed, p.conditions))
             }
         }

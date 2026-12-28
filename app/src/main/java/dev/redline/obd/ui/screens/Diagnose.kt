@@ -25,10 +25,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -58,13 +56,19 @@ import dev.redline.obd.core.obd.FreezeFrame
 import dev.redline.obd.core.obd.ObdProtocol
 import dev.redline.obd.core.obd.Pids
 import dev.redline.obd.core.obd.Readiness
+import dev.redline.obd.core.obd.VehicleInfo
+import dev.redline.obd.ui.components.ConfirmDialog
 import dev.redline.obd.ui.components.EmptyState
 import dev.redline.obd.ui.components.Panel
+import dev.redline.obd.ui.components.RowDivider
 import dev.redline.obd.ui.components.SectionLabel
 import dev.redline.obd.ui.components.StatusDot
 import dev.redline.obd.ui.theme.LocalGauge
 import kotlinx.coroutines.launch
 
+/**
+ * The whole tab. It scans once on connecting, and holds what was read; the sections below only show it.
+ */
 @Composable
 fun DiagnoseScreen(app: RedlineApp, onConnect: () -> Unit) {
     val state by app.obd.state.collectAsState()
@@ -73,7 +77,6 @@ fun DiagnoseScreen(app: RedlineApp, onConnect: () -> Unit) {
     val fmt = remember(settings) { UnitFormatter(settings) }
     val connected = state as? ConnState.Connected
     val scope = rememberCoroutineScope()
-    val g = LocalGauge.current
 
     var codes by remember { mutableStateOf<List<Dtc>?>(null) }
     var readiness by remember { mutableStateOf<Readiness?>(null) }
@@ -96,6 +99,25 @@ fun DiagnoseScreen(app: RedlineApp, onConnect: () -> Unit) {
         }
     }
 
+    fun loadFreezeFrame() {
+        scope.launch {
+            busy = true
+            freeze = runCatching { app.obd.readFreezeFrame() }.getOrNull() ?: FreezeFrame(null, emptyMap())
+            busy = false
+        }
+    }
+
+    fun clearCodes() {
+        scope.launch {
+            busy = true
+            val ok = runCatching { app.obd.clearDtcs() }.getOrDefault(false)
+            if (!ok) error = "The ECU didn't confirm. Some cars only clear with the engine off."
+            busy = false
+            freeze = null
+            scan()
+        }
+    }
+
     LaunchedEffect(connected?.info) { if (connected != null) scan() else { codes = null; readiness = null; freeze = null } }
 
     if (connected == null) {
@@ -105,184 +127,175 @@ fun DiagnoseScreen(app: RedlineApp, onConnect: () -> Unit) {
         return
     }
 
+    val info = connected.info
+    val truck = info.protocol == ObdProtocol.J1939
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-        // ---- status
         Spacer(Modifier.height(8.dp))
-        Panel {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val j1939 = connected.info.protocol == ObdProtocol.J1939
-                val mil = readiness?.milOn == true || (j1939 && !codes.isNullOrEmpty())
-                StatusDot(if (mil) g.warn else g.good, 10)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        when {
-                            j1939 -> if (codes.isNullOrEmpty()) "No active faults" else "Active faults (J1939 DM1)"
-                            readiness == null && busy -> "Checking…"
-                            mil -> "Check engine light is on"
-                            readiness != null -> "Check engine light is off"
-                            else -> "Status unavailable"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    val c = codes
-                    Text(
-                        when {
-                            c == null -> "Scanning all control units"
-                            c.isEmpty() -> "No trouble codes stored"
-                            else -> "${c.size} code${if (c.size == 1) "" else "s"} found"
-                        },
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else TextButton(onClick = ::scan) { Text("Rescan") }
-            }
-            error?.let { Text(it, color = g.alarm, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
-        }
-
-        // ---- codes
-        val list = codes
-        if (!list.isNullOrEmpty()) {
-            SectionLabel("Trouble codes")
-            Panel(padding = false) {
-                list.forEachIndexed { i, d ->
-                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
-                        Text(d.code, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 17.sp,
-                            modifier = Modifier.width(78.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(d.description, style = MaterialTheme.typography.bodyMedium)
-                            Spacer(Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Chip(d.kind.label, if (d.kind == DtcKind.STORED) g.warn else g.muted)
-                                if (d.system.isNotEmpty()) Chip(d.system, g.muted)
-                                if (d.ecu != "?") Chip("ECU ${d.ecu}", g.muted)
-                            }
-                        }
-                    }
-                }
-            }
-            if (connected.info.protocol != ObdProtocol.J1939) {
-                Spacer(Modifier.height(12.dp))
-                OutlinedButton(onClick = { confirmClear = true }, Modifier.fillMaxWidth()) { Text("Clear codes", color = g.alarm) }
-            }
-        }
-
-        // ---- readiness
-        readiness?.let { r ->
-            SectionLabel("Emissions readiness")
-            Panel(padding = false) {
-                val mons = r.monitors.filter { it.supported }
-                if (mons.isEmpty()) Text("No monitors reported.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                mons.forEachIndexed { i, m ->
-                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(m.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        StatusDot(if (m.complete) g.good else g.warn)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (m.complete) "Ready" else "Not ready", style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(70.dp))
-                    }
-                }
-            }
-            Text(
-                "Monitors show \"Not ready\" after codes are cleared or the battery is disconnected, until the car completes its self-tests over a few drives.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp, 8.dp),
-            )
-        }
-
-        // ---- freeze frame
-        if (connected.info.protocol != ObdProtocol.J1939) {
-        SectionLabel("Freeze frame")
-        Panel(padding = freeze == null) {
-            val f = freeze
-            if (f == null) {
-                Text("Sensor snapshot the ECU stored when the check engine light came on.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                TextButton(onClick = {
-                    scope.launch {
-                        busy = true
-                        freeze = runCatching { app.obd.readFreezeFrame() }.getOrNull() ?: FreezeFrame(null, emptyMap())
-                        busy = false
-                    }
-                }) { Text("Read freeze frame") }
-            } else if (f.values.isEmpty()) {
-                Text("No freeze frame stored.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                f.dtc?.let { KeyValue("Triggered by", "$it · ${Dtc.describe(it)}") }
-                f.values.forEach { (pid, data) ->
-                    val def = Pids.byPid[pid] ?: return@forEach
-                    val m = def.metric()
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    KeyValue(def.name, fmt.withUnit(m, runCatching { def.decode(data) }.getOrNull()))
-                }
-            }
-        }
-
-        }
-
-        ModulesSection(app, connected.info.protocol)
-        TestResultsSection(app, connected.info.protocol)
-        EmissionsInfoSection(app, connected.info.protocol)
-
-        // ---- vehicle
-        SectionLabel("Vehicle & adapter")
-        Panel(padding = false) {
-            val i = connected.info
-            KeyValue("VIN", vehicle?.vin ?: "Not reported")
-            vehicle?.ecuNames?.forEach { (ecu, name) -> HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant); KeyValue("ECU $ecu", name) }
-            vehicle?.calibrationIds?.takeIf { it.isNotEmpty() }?.let {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant); KeyValue("Calibration", it.joinToString(", "))
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            KeyValue("Protocol", i.protocol.label)
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            KeyValue("Control units", i.ecus.joinToString(", ").ifEmpty { "—" })
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            KeyValue("Adapter", i.chipLabel + (i.description?.let { " · $it" } ?: ""))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            KeyValue("Link", connected.transport)
-            if (i.likelyClone) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Text(
-                    "This looks like a clone ELM327. It works, but it's slower and may not support every feature. Redline adapts automatically.",
-                    Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        StatusPanel(truck, readiness, codes, busy, error, onRescan = ::scan)
+        codes?.takeIf { it.isNotEmpty() }?.let { CodesSection(it, onClear = if (truck) null else { { confirmClear = true } }) }
+        readiness?.let { ReadinessSection(it) }
+        if (!truck) FreezeFrameSection(freeze, fmt, onRead = ::loadFreezeFrame)
+        // These three are in DiagnoseExtras.kt.
+        ModulesSection(app, info.protocol)
+        TestResultsSection(app, info.protocol)
+        EmissionsInfoSection(app, info.protocol)
+        VehicleSection(connected, vehicle)
         Spacer(Modifier.height(24.dp))
     }
 
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text("Clear trouble codes?") },
-            text = {
+    if (confirmClear) ConfirmDialog(
+        "Clear trouble codes?",
+        "This turns off the check engine light and erases stored codes, freeze frame data and emissions readiness on every control unit. " +
+            "The car will need to complete its self-tests again before an inspection. Have the ignition on and the engine off.",
+        "Clear codes", danger = true, onDismiss = { confirmClear = false },
+    ) { confirmClear = false; clearCodes() }
+}
+
+/** The check engine light and how many codes there are. [truck] is a J1939 vehicle, which has no readiness data. */
+@Composable
+private fun StatusPanel(truck: Boolean, readiness: Readiness?, codes: List<Dtc>?, busy: Boolean, error: String?, onRescan: () -> Unit) {
+    val g = LocalGauge.current
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val mil = readiness?.milOn == true || (truck && !codes.isNullOrEmpty())
+            StatusDot(if (mil) g.warn else g.good, 10)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
                 Text(
-                    "This turns off the check engine light and erases stored codes, freeze frame data and emissions readiness on every control unit. " +
-                        "The car will need to complete its self-tests again before an inspection. Have the ignition on and the engine off.",
+                    when {
+                        truck -> if (codes.isNullOrEmpty()) "No active faults" else "Active faults (J1939 DM1)"
+                        readiness == null && busy -> "Checking…"
+                        mil -> "Check engine light is on"
+                        readiness != null -> "Check engine light is off"
+                        else -> "Status unavailable"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
                 )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClear = false
-                    scope.launch {
-                        busy = true
-                        val ok = runCatching { app.obd.clearDtcs() }.getOrDefault(false)
-                        if (!ok) error = "The ECU didn't confirm. Some cars only clear with the engine off."
-                        busy = false
-                        freeze = null
-                        scan()
-                    }
-                }) { Text("Clear codes", color = g.alarm) }
-            },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
-        )
+                val c = codes
+                Text(
+                    when {
+                        c == null -> "Scanning all control units"
+                        c.isEmpty() -> "No trouble codes stored"
+                        else -> "${c.size} code${if (c.size == 1) "" else "s"} found"
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else TextButton(onClick = onRescan) { Text("Rescan") }
+        }
+        error?.let { Text(it, color = g.alarm, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
     }
 }
 
+/** Every trouble code, with its description. [onClear] is null where codes can't be cleared. */
+@Composable
+private fun CodesSection(codes: List<Dtc>, onClear: (() -> Unit)?) {
+    val g = LocalGauge.current
+    SectionLabel("Trouble codes")
+    Panel(padding = false) {
+        codes.forEachIndexed { i, d ->
+            if (i > 0) RowDivider()
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
+                Text(d.code, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 17.sp,
+                    modifier = Modifier.width(78.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(d.description, style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Chip(d.kind.label, if (d.kind == DtcKind.STORED) g.warn else g.muted)
+                        if (d.system.isNotEmpty()) Chip(d.system, g.muted)
+                        if (d.ecu != "?") Chip("ECU ${d.ecu}", g.muted)
+                    }
+                }
+            }
+        }
+    }
+    if (onClear != null) {
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = onClear, Modifier.fillMaxWidth()) { Text("Clear codes", color = g.alarm) }
+    }
+}
+
+/** Which emissions self-tests have finished. */
+@Composable
+private fun ReadinessSection(r: Readiness) {
+    val g = LocalGauge.current
+    SectionLabel("Emissions readiness")
+    Panel(padding = false) {
+        val mons = r.monitors.filter { it.supported }
+        if (mons.isEmpty()) Text("No monitors reported.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        mons.forEachIndexed { i, m ->
+            if (i > 0) RowDivider()
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(m.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                StatusDot(if (m.complete) g.good else g.warn)
+                Spacer(Modifier.width(8.dp))
+                Text(if (m.complete) "Ready" else "Not ready", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(70.dp))
+            }
+        }
+    }
+    Text(
+        "Monitors show \"Not ready\" after codes are cleared or the battery is disconnected, until the car completes its self-tests over a few drives.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp, 8.dp),
+    )
+}
+
+/** The readings stored when a code was set. [f] is null until the user asks for it. */
+@Composable
+private fun FreezeFrameSection(f: FreezeFrame?, fmt: UnitFormatter, onRead: () -> Unit) {
+    SectionLabel("Freeze frame")
+    Panel(padding = f == null) {
+        if (f == null) {
+            Text("Sensor snapshot the ECU stored when the check engine light came on.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = onRead) { Text("Read freeze frame") }
+        } else if (f.values.isEmpty()) {
+            Text("No freeze frame stored.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            f.dtc?.let { KeyValue("Triggered by", "$it · ${Dtc.describe(it)}") }
+            f.values.forEach { (pid, data) ->
+                val def = Pids.byPid[pid] ?: return@forEach
+                val m = def.metric()
+                RowDivider()
+                KeyValue(def.name, fmt.withUnit(m, runCatching { def.decode(data) }.getOrNull()))
+            }
+        }
+    }
+}
+
+/** What the car and the adapter say about themselves. */
+@Composable
+private fun VehicleSection(link: ConnState.Connected, vehicle: VehicleInfo?) {
+    SectionLabel("Vehicle & adapter")
+    Panel(padding = false) {
+        val i = link.info
+        KeyValue("VIN", vehicle?.vin ?: "Not reported")
+        vehicle?.ecuNames?.forEach { (ecu, name) -> RowDivider(); KeyValue("ECU $ecu", name) }
+        vehicle?.calibrationIds?.takeIf { it.isNotEmpty() }?.let {
+            RowDivider(); KeyValue("Calibration", it.joinToString(", "))
+        }
+        RowDivider()
+        KeyValue("Protocol", i.protocol.label)
+        RowDivider()
+        KeyValue("Control units", i.ecus.joinToString(", ").ifEmpty { "—" })
+        RowDivider()
+        KeyValue("Adapter", i.chipLabel + (i.description?.let { " · $it" } ?: ""))
+        RowDivider()
+        KeyValue("Link", link.transport)
+        if (i.likelyClone) {
+            RowDivider()
+            Text(
+                "This looks like a clone ELM327. It works, but it's slower and may not support every feature. Redline adapts automatically.",
+                Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** A small coloured tag, such as "Pending". */
 @Composable
 private fun Chip(text: String, color: Color) {
     Box(Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.14f)).padding(horizontal = 7.dp, vertical = 2.dp)) {
@@ -290,6 +303,7 @@ private fun Chip(text: String, color: Color) {
     }
 }
 
+/** A row with a name on the left and its value on the right. */
 @Composable
 fun KeyValue(key: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {

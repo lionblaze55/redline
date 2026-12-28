@@ -80,13 +80,21 @@ data class FreezeFrame(val dtc: String?, val values: Map<Int, IntArray>)
  */
 class ObdSession(internal val elm: ElmConnection, private val log: (String) -> Unit) {
 
+    // Learned by [initialize], and fixed for the rest of the connection.
+    /** The protocol the car speaks. */
     var protocol = ObdProtocol.AUTO; private set
+    /** Whether replies start with the sender's address. A few clones can't do it. */
     var headers = true; private set
+    /** Address of the engine ECU's replies, such as "7E8". */
     var primaryEcu: String? = null; private set
+    /** The standard PIDs the engine ECU says it has. */
     var supported: Set<Int> = emptySet(); private set
+    /** Whether the car answers more than one PID per request, and how many at most. */
     var multiPid = false; private set
     var maxBatch = 6; private set
+    /** Whether the adapter understands "010C1", see [tryResponseCount]. */
     var responseCount = false; private set
+    /** True for trucks and buses that broadcast their data (J1939). */
     var isJ1939 = false; private set
     /**
      * Header used for physical addressing of the engine ECU (e.g. "7E0"), or null when we couldn't set one.
@@ -126,6 +134,51 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         elm.timeoutScale = if (opts.slowAdapter) 2.0 else 1.0
 
         progress("Resetting adapter")
+        val chip = resetAdapter()
+        applySettings(opts)
+        val voltage = readVoltage()
+
+        progress("Connecting to the car")
+        if (opts.protocol == ObdProtocol.J1939) {
+            return initJ1939(chip.version, chip.description, chip.stn, voltage, progress)
+                ?: throw ObdException("No J1939 traffic heard. Check the adapter is on the 9-pin/J1939 port and the key is on.")
+        }
+        val firstReply = findProtocol(opts.protocol, progress)
+        if (firstReply == null) {
+            if (opts.protocol == ObdProtocol.AUTO) {
+                progress("Listening for J1939 (heavy duty)")
+                initJ1939(chip.version, chip.description, chip.stn, voltage, progress)?.let { return it }
+            }
+            tryCmd("ATSP0")
+            throw ObdException(
+                "The adapter works but the car didn't answer. Turn the ignition ON (or start the engine) " +
+                    "and check the adapter is firmly in the OBD port.",
+            )
+        }
+
+        val ecus = readSensorList(firstReply, progress)
+
+        // The speed-ups only stay on if a real request proves they work: plenty of clones accept the
+        // command and then return garbage or nothing.
+        if (opts.targetEngine) addressEngineDirectly()
+        val testPids = listOf(0x0C, 0x0D, 0x05, 0x04, 0x11, 0x0B, 0x0F, 0x10).filter { it in supported }
+        var timing = ""
+        if (opts.fastResponses && testPids.isNotEmpty()) {
+            if (protocol.isCan && physicalHeader != null) tryResponseCount(testPids[0])
+            if (protocol.isLegacy && ecus.size == 1) timing = speedUpOldCar(testPids[0], mayShortenWait = opts.adaptiveTiming == 1)
+        }
+        if (protocol.isCan && opts.multiPid && testPids.size >= 2) measureBatchSize(testPids.take(6))
+
+        return AdapterInfo(chip.version, chip.description, chip.stn, protocol, ecus, primaryEcu, supported, multiPid, responseCount, voltage, timing)
+    }
+
+    // ---- the steps of [initialize], in order
+
+    /** What the adapter says it is. [stn] is only set for adapters with an STN chip (OBDLink and similar). */
+    private class Chip(val version: String, val description: String?, val stn: String?)
+
+    /** Reset the adapter and ask what it is. Throws if nothing ELM327-like answers. */
+    private suspend fun resetAdapter(): Chip {
         // Some BLE dongles miss the first command after connect; ATZ twice is harmless.
         var reset = tryCmd("ATZ", 4_000)
         if (reset == null) { delay(300); reset = tryCmd("ATZ", 4_000) }
@@ -139,7 +192,11 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         val description = tryCmd("AT@1")?.takeIf { !it.contains("?") }?.trim()
         val stn = tryCmd("STI")?.takeIf { !it.contains("?") && it.isNotBlank() }?.trim()
         log("Adapter: $version${stn?.let { " / $it" } ?: ""}${description?.let { " / $it" } ?: ""}")
+        return Chip(version, description, stn)
+    }
 
+    /** Headers, timing and the user's own commands. Whatever is set here, [recover] has to set again. */
+    private suspend fun applySettings(opts: InitOptions) {
         headers = tryCmd("ATH1").ok()
         if (!headers) log("Adapter refused ATH1; running without headers")
         // ATAT: let the adapter shorten its wait for replies based on how fast the ECU answered before.
@@ -150,45 +207,43 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
             val r = tryCmd(c.trim(), 3_000)
             log("Custom init $c -> ${r ?: "timeout"}")
         }
-        val voltage = readVoltage()
+    }
 
-        // ---- protocol
-        progress("Connecting to the car")
-        if (opts.protocol == ObdProtocol.J1939) {
-            return initJ1939(version, description, stn, voltage, progress)
-                ?: throw ObdException("No J1939 traffic heard. Check the adapter is on the 9-pin/J1939 port and the key is on.")
-        }
-        tryCmd("ATSP${opts.protocol.elm}")
-        protocol = opts.protocol
+    /**
+     * Set [protocol] to the one the car answers on, and return its reply to the first request (0100).
+     * With [wanted] on AUTO the adapter searches first, then each protocol is tried in turn, because
+     * many clones search badly. Null if the car never answered.
+     */
+    private suspend fun findProtocol(wanted: ObdProtocol, progress: (String) -> Unit): String? {
+        tryCmd("ATSP${wanted.elm}")
+        protocol = wanted
         // Auto-detect can take a long time on K-line (5-baud init alone is ~2.5 s), hence 16 s.
-        var probe = probe0100(if (opts.protocol == ObdProtocol.AUTO) 16_000 else 9_000)
-        if (probe == null && opts.protocol == ObdProtocol.AUTO) {
+        var reply = probe0100(if (wanted == ObdProtocol.AUTO) 16_000 else 9_000)
+        if (reply == null && wanted == ObdProtocol.AUTO) {
             for (p in ObdProtocol.SEARCH_ORDER) {
                 progress("Trying ${p.label}")
                 tryCmd("ATSP${p.elm}")
                 protocol = p
-                probe = probe0100(if (p.isSlow || p.isLegacy) 10_000 else 4_000)
-                if (probe != null) break
+                reply = probe0100(if (p.isSlow || p.isLegacy) 10_000 else 4_000)
+                if (reply != null) break
             }
         }
-        if (probe == null && opts.protocol == ObdProtocol.AUTO) {
-            progress("Listening for J1939 (heavy duty)")
-            initJ1939(version, description, stn, voltage, progress)?.let { return it }
-        }
-        if (probe == null) {
-            tryCmd("ATSP0")
-            throw ObdException(
-                "The adapter works but the car didn't answer. Turn the ignition ON (or start the engine) " +
-                    "and check the adapter is firmly in the OBD port.",
-            )
-        }
+        if (reply == null) return null
         // ATDPN reports the protocol the adapter actually settled on ("A6" = auto, found CAN 11/500).
         ObdProtocol.fromDpn(tryCmd("ATDPN") ?: "")?.takeIf { it != ObdProtocol.AUTO }?.let { protocol = it }
         log("Protocol: ${protocol.label}")
+        return reply
+    }
 
-        // Re-parse the probe now we know the header layout.
-        val firstMsgs = (ResponseParser.parse(probe, protocol, headers) as? ParseResult.Ok)?.messages.orEmpty()
-        var perEcu = ResponseParser.decodeSupported(firstMsgs, 0x00)
+    /**
+     * Work out which ECUs there are, which one is the engine ([primaryEcu]) and which sensors it has
+     * ([supported]). Returns the ECUs' addresses.
+     *
+     * Each reply covers 32 PIDs, and its last bit says whether there is another list after it: 0100
+     * covers 01-20, 0120 covers 21-40, and so on.
+     */
+    private suspend fun readSensorList(firstReply: String, progress: (String) -> Unit): List<String> {
+        var perEcu = ResponseParser.decodeSupported(okMessages(firstReply), 0x00)
         // An engine computer that is still starting up (key just turned, engine cranking) can answer
         // before its sensor list is ready. Wait for the list; without it there is nothing to show.
         val giveUp = System.currentTimeMillis() + SENSOR_LIST_WAIT_MS
@@ -204,83 +259,96 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         val ecus = perEcu.keys.toList()
         log("ECUs: ${ecus.joinToString()} (primary $primaryEcu)")
 
-        // ---- supported PIDs, following the 0x20/0x40/... chain
         val all = (perEcu[primaryEcu] ?: emptySet()).toMutableSet()
         var base = 0x20
-        while (base <= 0xC0 && all.contains(base)) {
+        while (base <= 0xC0 && base in all) {
             progress("Reading supported sensors")
             val r = tryCmd("01%02X".format(base), requestTimeout * 2) ?: break
-            val msgs = (ResponseParser.parse(r, protocol, headers) as? ParseResult.Ok)?.messages ?: break
-            val sets = ResponseParser.decodeSupported(msgs, base)
+            val sets = ResponseParser.decodeSupported(okMessages(r), base)
             all += sets[primaryEcu] ?: sets.values.firstOrNull() ?: break
             base += 0x20
         }
         supported = all.filter { it % 0x20 != 0 }.toSet()
         log("Supported PIDs: ${supported.sorted().joinToString(" ") { "%02X".format(it) }}")
+        return ecus
+    }
 
-        // The speed-ups below only work on 11-bit CAN, and each is verified rather than assumed: plenty
-        // of clones accept the command and then return garbage or nothing.
-        // ---- CAN speedups
-        if (protocol.isCan && protocol.canIdBits == 11 && opts.targetEngine && headers) {
-            val ecuId = primaryEcu?.toIntOrNull(16)
-            if (ecuId != null && ecuId in 0x7E8..0x7EF) {
-                val hdr = "%03X".format(ecuId - 8)
-                if (tryCmd("ATSH$hdr").ok()) {
-                    physicalHeader = hdr; currentHeader = hdr
-                    log("Addressing engine ECU directly ($hdr)")
-                }
-            }
+    /** On 11-bit CAN, talk to the engine ECU alone (header 7E0) so the others don't answer too. */
+    private suspend fun addressEngineDirectly() {
+        if (!protocol.isCan || protocol.canIdBits != 11 || !headers) return
+        val replyId = primaryEcu?.toIntOrNull(16)?.takeIf { it in 0x7E8..0x7EF } ?: return
+        val header = "%03X".format(replyId - 8) // an ECU answers on its own address + 8
+        if (tryCmd("ATSH$header").ok()) {
+            physicalHeader = header; currentHeader = header
+            log("Addressing engine ECU directly ($header)")
         }
-        val testPids = listOf(0x0C, 0x0D, 0x05, 0x04, 0x11, 0x0B, 0x0F, 0x10).filter { it in supported }
-        var timing = ""
-        if (protocol.isCan && opts.fastResponses && physicalHeader != null && testPids.isNotEmpty()) {
-            val r = tryCmd("01%02X1".format(testPids[0]), requestTimeout)
-            responseCount = r != null && ResponseParser.decodePidReplies(okMessages(r), 1, primaryEcu).containsKey(testPids[0])
-            log("Response-count shortcut: ${if (responseCount) "on" else "not supported"}")
-        }
-        // Older K-line and J1850 cars. After a reply the adapter keeps listening for a while in case
-        // another computer answers too, and on these slow buses that wait is most of the time a
-        // reading takes (about 0.3 s each on a 1998 Volvo). With one computer on the bus there is
-        // nothing to wait for, so tell the adapter to stop after the first reply. Both ways are timed
-        // and logged, and the shortcut is only kept if the car still answers correctly with it.
-        if (protocol.isLegacy && opts.fastResponses && ecus.size == 1 && testPids.isNotEmpty()) {
-            val pid = testPids[0]
-            fun ok(r: String?) = r != null && ResponseParser.decodePidReplies(okMessages(r), 1, primaryEcu).containsKey(pid)
-            val t0 = System.currentTimeMillis()
-            val plain = ok(tryCmd("01%02X".format(pid), requestTimeout))
-            val t1 = System.currentTimeMillis()
-            val counted = plain && ok(tryCmd("01%02X1".format(pid), requestTimeout)) && ok(tryCmd("01%02X1".format(pid), requestTimeout))
-            val t2 = System.currentTimeMillis()
-            responseCount = counted
-            timing = if (counted) "${(t2 - t1) / 2} ms a reading with the response-count shortcut (${t1 - t0} ms without)"
-                else "${t1 - t0} ms a reading, no response-count shortcut"
-            log(if (counted) "Response-count shortcut: on (${(t2 - t1) / 2} ms a reading instead of ${t1 - t0} ms)"
-                else "Response-count shortcut: not supported by this adapter (${t1 - t0} ms a reading)")
-            // Without the shortcut, the next best thing is to let the adapter shorten its own wait as
-            // far as it dares (ATAT2). Only if the setting was left at its default, and only if the car
-            // still answers every time; otherwise go back.
-            if (!counted && plain && opts.adaptiveTiming == 1 && tryCmd("ATAT2").ok()) {
-                val t3 = System.currentTimeMillis()
-                val fine = (1..3).all { ok(tryCmd("01%02X".format(pid), requestTimeout)) }
-                val each = (System.currentTimeMillis() - t3) / 3
-                if (fine) { timingMode = 2; log("Aggressive adaptive timing: on ($each ms a reading)"); timing += ", $each ms with ATAT2" }
-                else { tryCmd("ATAT1"); log("Aggressive adaptive timing: this car needs the normal wait") }
-            }
-        }
-        if (protocol.isCan && opts.multiPid && testPids.size >= 2) {
-            // How many sensors the car answers per request is measured once, here, with a full request.
-            // One damaged reply mustn't count as the car's limit, so a short answer is asked for again.
-            val req = testPids.take(6)
-            suspend fun answeredOf() = tryCmd("01" + req.joinToString("") { "%02X".format(it) }, requestTimeout * 2)
-                ?.let { ResponseParser.decodePidReplies(okMessages(it), 1, primaryEcu).size } ?: 0
-            var got = answeredOf()
-            if (got < req.size) got = maxOf(got, answeredOf())
-            multiPid = got >= 2
-            if (multiPid && got < req.size) maxBatch = got
-            log("Multi-PID requests: ${if (multiPid) "on (max $maxBatch)" else "off"}")
-        }
+    }
 
-        return AdapterInfo(version, description, stn, protocol, ecus, primaryEcu, supported, multiPid, responseCount, voltage, timing)
+    /** True if the car's reply to [command] holds a reading for [pid]. */
+    private suspend fun answers(command: String, pid: Int): Boolean =
+        tryCmd(command, requestTimeout)?.let { pid in ResponseParser.decodePidReplies(okMessages(it), 1, primaryEcu) } == true
+
+    /** Does "010C1" work? The 1 on the end tells the adapter to stop waiting after one reply. */
+    private suspend fun tryResponseCount(pid: Int) {
+        responseCount = answers("01%02X1".format(pid), pid)
+        log("Response-count shortcut: ${if (responseCount) "on" else "not supported"}")
+    }
+
+    /**
+     * K-line and J1850 cars. After a reply the adapter keeps listening for a while in case another
+     * computer answers too, and on these slow buses that wait is most of the time a reading takes
+     * (about 0.3 s each on a 1998 Volvo). With one computer on the bus there is nothing to wait for, so
+     * tell the adapter to stop after the first reply. Both ways are timed, and the shortcut is only
+     * kept if the car still answers correctly with it.
+     *
+     * Without the shortcut, the next best thing is to let the adapter shorten its own wait as far as it
+     * dares (ATAT2). That is only tried if [mayShortenWait], meaning the setting is at its default.
+     *
+     * Returns a note of the times measured, for the drive log.
+     */
+    private suspend fun speedUpOldCar(pid: Int, mayShortenWait: Boolean): String {
+        val plainRequest = "01%02X".format(pid)
+        val t0 = System.currentTimeMillis()
+        val plainWorks = answers(plainRequest, pid)
+        val plainMs = System.currentTimeMillis() - t0
+
+        val t1 = System.currentTimeMillis()
+        responseCount = plainWorks && answers(plainRequest + "1", pid) && answers(plainRequest + "1", pid)
+        val countedMs = (System.currentTimeMillis() - t1) / 2
+        if (responseCount) {
+            log("Response-count shortcut: on ($countedMs ms a reading instead of $plainMs ms)")
+            return "$countedMs ms a reading with the response-count shortcut ($plainMs ms without)"
+        }
+        log("Response-count shortcut: not supported by this adapter ($plainMs ms a reading)")
+        val note = "$plainMs ms a reading, no response-count shortcut"
+        if (!plainWorks || !mayShortenWait || !tryCmd("ATAT2").ok()) return note
+
+        val t2 = System.currentTimeMillis()
+        if ((1..3).all { answers(plainRequest, pid) }) {
+            val shortMs = (System.currentTimeMillis() - t2) / 3
+            timingMode = 2
+            log("Aggressive adaptive timing: on ($shortMs ms a reading)")
+            return "$note, $shortMs ms with ATAT2"
+        }
+        tryCmd("ATAT1")
+        log("Aggressive adaptive timing: this car needs the normal wait")
+        return note
+    }
+
+    /**
+     * Find out how many sensors the car answers in one request, by asking for all of [pids] at once.
+     * This is measured once, here, and not changed later: one damaged reply mustn't count as the car's
+     * limit, so a short answer is asked for again.
+     */
+    private suspend fun measureBatchSize(pids: List<Int>) {
+        val request = "01" + pids.joinToString("") { "%02X".format(it) }
+        suspend fun answered() = tryCmd(request, requestTimeout * 2)
+            ?.let { ResponseParser.decodePidReplies(okMessages(it), 1, primaryEcu).size } ?: 0
+        var got = answered()
+        if (got < pids.size) got = maxOf(got, answered())
+        multiPid = got >= 2
+        if (multiPid && got < pids.size) maxBatch = got
+        log("Multi-PID requests: ${if (multiPid) "on (max $maxBatch)" else "off"}")
     }
 
     // What [recover] needs to put the adapter back the way [initialize] left it.

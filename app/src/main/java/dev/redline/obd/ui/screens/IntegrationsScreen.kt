@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -52,6 +51,7 @@ import dev.redline.obd.core.obd.Calculated
 import dev.redline.obd.ui.components.ChoiceRow
 import dev.redline.obd.ui.components.NavRow
 import dev.redline.obd.ui.components.Panel
+import dev.redline.obd.ui.components.RowDivider
 import dev.redline.obd.ui.components.SectionLabel
 import dev.redline.obd.ui.components.Segmented
 import dev.redline.obd.ui.components.ToggleRow
@@ -112,7 +112,7 @@ fun IntegrationsContent(app: RedlineApp) {
         Panel(padding = false) {
             val all = MetricCatalog.all(custom).filter { !it.key.startsWith("trip.") || it.key == Calculated.TRIP_DISTANCE.key }
             for (i in 0..2) {
-                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (i > 0) RowDivider()
                 val cur = s.widgetKeys.getOrNull(i)
                 ChoiceRow("Value ${i + 1}", all.map { it.key }, cur ?: "", { k -> all.firstOrNull { it.key == k }?.short ?: "—" }) { k ->
                     val l = s.widgetKeys.toMutableList(); while (l.size <= i) l += ""; l[i] = k

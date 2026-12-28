@@ -22,10 +22,7 @@ import dev.redline.obd.core.obd.Readiness
 import dev.redline.obd.core.obd.TestResult
 import dev.redline.obd.core.obd.VehicleInfo
 import dev.redline.obd.core.perf.DriveAnalysis
-import dev.redline.obd.core.perf.LiveTerrain
-import dev.redline.obd.core.perf.SpeedDensity
 import dev.redline.obd.core.perf.SpeedometerError
-import dev.redline.obd.core.perf.SpikeFilter
 import dev.redline.obd.core.transport.ConnectTarget
 import dev.redline.obd.core.transport.Transport
 import kotlinx.coroutines.CancellationException
@@ -46,81 +43,31 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Connection lifecycle as the UI sees it. Exactly one of these is current at any time.
+ * Owns the adapter connection, and is the single source of truth for live values.
  *
- *  - [Disconnected]: idle, nothing open.
- *  - [Connecting]: opening the link or running the adapter init. [step] is the human-readable
- *    stage ("Opening link", "Detecting protocol"...); [reconnecting] is true when we are recovering
- *    from a dropped link rather than a fresh connect, so the UI can say "retrying" instead.
- *  - [Connected]: init finished and the poll loop is running.
- *  - [Failed]: gave up. [message] is user-facing and explains what to check.
- *  - [Replaying]: no adapter; a recorded session is being played back through the live pipeline.
- */
-sealed class ConnState {
-    data object Disconnected : ConnState()
-    data class Connecting(val target: ConnectTarget, val step: String, val reconnecting: Boolean = false) : ConnState()
-    data class Connected(val target: ConnectTarget, val info: AdapterInfo, val transport: String) : ConnState()
-    data class Failed(val target: ConnectTarget, val message: String) : ConnState()
-    data class Replaying(val title: String, val progress: Float, val speed: Float) : ConnState()
-}
-
-/**
- * One line of the adapter log shown in the console screen and shared from "Share log".
- * TX/RX lines are only produced while traffic logging is on, because they are very chatty.
- */
-data class LogLine(val time: Long, val text: String, val kind: Kind = Kind.INFO) {
-    enum class Kind { INFO, TX, RX, ERROR }
-    val clock: String get() = CLOCK.get()!!.format(Date(time))
-
-    private companion object {
-        // SimpleDateFormat is costly to create and not thread-safe; keep one per thread.
-        val CLOCK = object : ThreadLocal<SimpleDateFormat>() {
-            override fun initialValue() = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
-        }
-    }
-}
-
-/** Fired when a value crosses an alert threshold. */
-data class AlertEvent(val rule: AlertRule, val value: Double, val time: Long)
-
-/**
- * Live view of one CAN identifier for the bus monitor screen.
- * [hz] is the average rate since the id was first seen; [changedMask] has bit n set when byte n
- * differed from the previous frame, so the UI can highlight bytes that are moving.
- */
-data class SniffedId(val id: Long, val data: IntArray, val count: Int, val hz: Float, val changedMask: Int)
-
-/** Is the car answering? [OFF]: silent, and it was standing still. [LOST]: silent, but it was moving. */
-enum class CarStatus { ANSWERING, OFF, LOST }
-
-/**
- * App-wide owner of the adapter connection, and the single source of truth for live values.
+ * How a reading gets from the car to a gauge:
+ *  1. Screens call [subscribe] with the value keys they display ("01.0C" for RPM, "calc.boost", ...).
+ *  2. [pollLoop] works out which sensors that needs ([PollPlan]), and [PollScheduler] picks what each
+ *     request asks for.
+ *  3. [askCar] sends the request, decodes the reply through [Pids], and hands the values to [publish].
+ *  4. [publish] updates [values] and each key's [History], writes the drive log and checks alerts.
+ *  5. [calculate] has [DriveComputer] work out boost, fuel economy, the trip and so on from them.
  *
- * How data flows:
- *  1. Screens call [subscribe] with the metric keys they display ("01.0C" for RPM, "calc.boost", ...).
- *  2. [pollLoop] merges every subscription into a [PollPlan], the sensors wanted right now, and
- *     [PollScheduler] picks what each request asks for.
- *  3. Requests are batched (up to six PIDs per request on CAN when the adapter allows it),
- *     decoded through [Pids], and handed to [publish].
- *  4. [publish] updates [values] and per-key [History], feeds the session recorder and checks alerts.
- *  5. [derive] then computes calculated values (boost, AFR, power, fuel economy, trip, range)
- *     from whatever raw values are current.
+ * What it leaves to others, one file each: when a drive starts and ends ([DriveRecording]), the
+ * calculations ([DriveComputer]), the polling order ([PollScheduler]), alerts ([AlertWatch]) and
+ * replay ([DriveReplay]).
  *
- * Everything is in canonical units (km/h, °C, kPa, L, g/s); conversion to the user's units
- * happens only at display time in UnitFormatter.
+ * The file is in this order: state the screens read, functions the screens call, connecting,
+ * polling, a silent car, broadcast CAN, publishing, replay, one-off requests such as trouble codes.
  *
- * Three things can replace normal polling while active: [consoleMode] (the user is typing raw
- * commands), [sniffing] (the CAN bus monitor is open) and DBC listening (a subscribed "can." key
- * on a CAN car). All three are checked between requests so they take effect quickly.
+ * Everything is in metric units (km/h, °C, kPa, L, g/s). Conversion to the user's units happens only
+ * at display time, in UnitFormatter.
  *
- * Dependencies are passed as lambdas rather than objects so the manager always reads the current
- * settings/profile/rules without needing change notifications, and so tests can inject fakes.
+ * Settings, the car profile and so on are passed in as functions rather than values, so the manager
+ * always reads the current ones without needing to be told about changes, and tests can pass fakes.
  */
 class ObdManager(
     private val scope: CoroutineScope,
@@ -136,33 +83,40 @@ class ObdManager(
     private val onCarIdentified: (vin: String?, supported: Set<Int>, target: ConnectTarget) -> Unit = { _, _, _ -> },
 ) {
     private val _state = MutableStateFlow<ConnState>(ConnState.Disconnected)
+    /** Connected, connecting, failed... See [ConnState]. */
     val state: StateFlow<ConnState> = _state.asStateFlow()
 
     private val _values = MutableStateFlow<Map<String, Double>>(emptyMap())
-    /** Latest values in canonical units, keyed by metric key. */
+    /** The latest value of everything, in metric units, by value key. */
     val values: StateFlow<Map<String, Double>> = _values.asStateFlow()
 
     private val histories = ConcurrentHashMap<String, History>()
+    /** The last minute or so of readings for [key], for graphs. */
     fun history(key: String): History = histories.getOrPut(key) { History() }
 
     private val _log = MutableStateFlow<List<LogLine>>(emptyList())
+    /** The adapter log, shown in More › Adapter console. */
     val log: StateFlow<List<LogLine>> = _log.asStateFlow()
 
-    private val _recording = MutableStateFlow(false)
+    /** When drives start, pause and end. */
+    internal val drives = DriveRecording(sessions, profile, enabled = { settings().recordSessions }, log = { log(it) })
     /** True while a drive is actually being written: not while paused because the car is off. */
-    val recording: StateFlow<Boolean> = _recording.asStateFlow()
-
-    private val _carStatus = MutableStateFlow(CarStatus.ANSWERING)
+    val recording: StateFlow<Boolean> = drives.active
     /** Whether the car is answering, and if not, what that most likely means. Shown in the status bar. */
-    val carStatus: StateFlow<CarStatus> = _carStatus.asStateFlow()
+    val carStatus: StateFlow<CarStatus> = drives.status
+    /** The id of the drive being recorded right now, or null. The Logs screen won't delete this one. */
+    val recordingId: String? get() = drives.id
 
     private val _vehicle = MutableStateFlow<VehicleInfo?>(null)
+    /** The connected car's VIN and part numbers, once read. */
     val vehicle: StateFlow<VehicleInfo?> = _vehicle.asStateFlow()
 
     private val _alerts = MutableSharedFlow<AlertEvent>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** Alerts as they go off. */
     val alerts: SharedFlow<AlertEvent> = _alerts.asSharedFlow()
 
     private val _sniff = MutableStateFlow<Map<Long, SniffedId>>(emptyMap())
+    /** What the bus monitor has seen so far, by CAN id. */
     val sniffed: StateFlow<Map<Long, SniffedId>> = _sniff.asStateFlow()
 
     /** The adapter console is open: polling pauses so the user's commands have the link to themselves. */
@@ -177,35 +131,12 @@ class ObdManager(
     private var job: Job? = null
     private var transport: Transport? = null
     private var session: ObdSession? = null
-    @Volatile private var recorder: SessionStore.Recorder? = null
-    // A drive ends when the car is switched off. What we can see is that the car stopped answering
-    // ([silentSince]), and the car's speed at that moment says which it was:
-    //  - Standing still: switched off. Recording pauses at once, and after [driveEndMs] the drive is
-    //    saved as ending when the silence began. A shorter silence (a stall and restart) carries on in
-    //    the same drive.
-    //  - Moving: nobody switches off at speed, so the signal was lost. The adapter is reset, and if that
-    //    doesn't help the whole connection is made again. The drive goes on through all of it, with GPS
-    //    and the other phone sensors still recorded, and is only saved if nothing comes back for
-    //    [lostEndMs].
-    @Volatile private var silentSince = 0L
-    @Volatile internal var driveEndMs = 30_000L
-    @Volatile internal var lostEndMs = 300_000L
-    @Volatile internal var recoverEveryMs = 10_000L
-    private val liveRecorder get() = recorder.takeIf { _carStatus.value != CarStatus.OFF }
-    // What a new recording needs to be labelled, kept from when the connection came up.
-    private var recordingLabel: Triple<String, String, ConnectTarget>? = null
     // Set when the user asks to disconnect (or a new connect replaces this one). Every loop checks it
     // so we stop promptly and never auto-reconnect against the user's wishes.
     @Volatile private var userDisconnect = false
 
-    // trip computer
-    private var tripDistance = 0.0
-    private var tripFuel = 0.0
-    private var tripTime = 0.0
-    private var lastTick = 0L
-
     // Standard PIDs the poll loop is requesting right now, or null when everything is broadcast
-    // (J1939). A reading stays in [values] after its PID stops being polled, so [derive] uses this to
+    // (J1939). A reading stays in [values] after its PID stops being polled, so [calculate] uses this to
     // avoid adding up distance and fuel from a frozen number.
     @Volatile private var livePids: Set<Int>? = emptySet()
 
@@ -222,23 +153,15 @@ class ObdManager(
     // When the car's speed was last read, for the speedometer error.
     @Volatile private var obdSpeedMs = 0L
     @Volatile private var lastCarSpeed = 0.0
-    private val speedometer = SpeedometerError()
     private val scheduler = PollScheduler()
-    // Estimated boost with one-sample airflow spikes taken out.
-    private val boostEst = SpikeFilter()
+    private val computer = DriveComputer()
+    private val alertWatch = AlertWatch()
 
-    // Grade and climb from phone altitude (barometer preferred, GPS otherwise).
-    private val terrain = LiveTerrain()
-    // Barometer altitude before it's anchored to GPS (NaN without a barometer). Climb and grade use
-    // this one, because the anchoring moves the level and would look like a hill.
-    @Volatile private var baroRaw = Double.NaN
-
-    // alert state: rule id -> currently tripped
-    // Alerts are checked from the poll loop and from phone-sensor callbacks, so this must be thread-safe.
-    private val tripped = ConcurrentHashMap<String, Boolean>()
-
+    /** True while the adapter is connected, whether or not the car is answering. */
     val connected get() = _state.value is ConnState.Connected
+    /** What was learned about the adapter and car at connect, or null when not connected. */
     val adapterInfo: AdapterInfo? get() = (_state.value as? ConnState.Connected)?.info
+    /** True when connected to a truck or bus that broadcasts its data instead of answering requests. */
     val isJ1939: Boolean get() = session?.isJ1939 == true
 
     /** Appends to the in-memory log, trimming the oldest 150 lines once it passes 600. */
@@ -253,17 +176,16 @@ class ObdManager(
      * otherwise its PIDs keep being polled and slow everything else down.
      */
     fun subscribe(owner: String, keys: Set<String>) { subscriptions[owner] = keys }
+    /** [owner] no longer shows anything. */
     fun unsubscribe(owner: String) { subscriptions.remove(owner) }
 
     /**
      * Zero the trip computer (distance, fuel used, time, climb). Trip figures otherwise survive
-     * reconnects. Synchronized with [derive], which adds to the same totals from the poll loop.
+     * reconnects. Synchronized with [calculate], which adds to the same totals from the poll loop.
      */
     @Synchronized fun resetTrip() {
-        // A drive being recorded keeps its own totals, so move its starting point back by what's cleared.
-        recorderTripBase -= tripDistance; recorderFuelBase -= tripFuel
-        tripDistance = 0.0; tripFuel = 0.0; tripTime = 0.0
-        terrain.restart()
+        drives.tripWillReset(computer.distanceKm, computer.fuelL)
+        computer.resetTrip()
         // Averages are derived from the totals, so clear them too rather than leave stale values on screen.
         _values.update { it - setOf(Calculated.TRIP_ECONOMY.key, Calculated.TRIP_AVG_SPEED.key) }
         publish(mapOf(Calculated.TRIP_DISTANCE.key to 0.0, Calculated.TRIP_FUEL.key to 0.0, Calculated.TRIP_TIME.key to 0.0,
@@ -277,13 +199,13 @@ class ObdManager(
         publish(update)
         update[Calculated.GPS_SPEED.key]?.let { speedError(it) }
         // Between connections the poll loop isn't there to do this, and a drive may be waiting.
-        if (session == null && recorder != null) derive()
+        if (session == null && drives.open) calculate()
     }
 
-    /** Compare the car's speed with a new GPS speed; see [SpeedometerError]. */
+    /** Compare the car's speed with a new GPS speed; see SpeedometerError. */
     private fun speedError(gps: Double) {
         val obd = _values.value["01.0D"]?.takeIf { System.currentTimeMillis() - obdSpeedMs < 2_000 }
-        val e = speedometer.update(gps, obd)
+        val e = computer.speedometerError(gps, obd)
         if (e != null) publish(mapOf(Calculated.SPEED_ERROR.key to e))
         else if (obd == null) _values.update { if (Calculated.SPEED_ERROR.key in it) it - Calculated.SPEED_ERROR.key else it }
     }
@@ -293,17 +215,26 @@ class ObdManager(
      * climb and grade, and recorded as "baro.raw" so the drive viewer can do the same.
      */
     fun setBaroRaw(altM: Double) {
-        baroRaw = altM
+        computer.barometerM = altM
         if (!altM.isNaN()) record(mapOf(DriveAnalysis.BARO_RAW to altM))
     }
 
     /** Record-only values (GPS coordinates) that don't belong on gauges. */
     fun record(update: Map<String, Double>) {
         val t = System.currentTimeMillis()
-        liveRecorder?.let { r -> update.forEach { (k, v) -> r.record(t, k, v) } }
+        update.forEach { (k, v) -> drives.write(t, k, v) }
     }
 
     // ------------------------------------------------------------------ connection lifecycle
+
+    /** How often to try again once an adapter seems to be asleep. Tests shorten it. */
+    @Volatile internal var slowRetryMs = 15_000L
+    /** The first wait after a lost connection; each further one is this much longer. Tests shorten it. */
+    @Volatile internal var retryStepMs = 1_500L
+    private val wakeSignal = Channel<Unit>(Channel.CONFLATED)
+
+    /** If we're waiting to retry a lost connection, try now. Called when the app comes to the front. */
+    fun wake() { wakeSignal.trySend(Unit) }
 
     /**
      * Connect to [target] and keep the connection alive.
@@ -318,13 +249,6 @@ class ObdManager(
      * A connection that never worked is not retried: the user is probably pointing at the wrong
      * adapter, so we show the error instead.
      */
-    @Volatile internal var slowRetryMs = 15_000L
-    @Volatile internal var retryStepMs = 1_500L
-    private val wakeSignal = Channel<Unit>(Channel.CONFLATED)
-
-    /** If we're waiting to retry a lost connection, try now. Called when the app comes to the front. */
-    fun wake() { wakeSignal.trySend(Unit) }
-
     fun connect(target: ConnectTarget) {
         stopReplay()
         disconnect(silent = true)
@@ -342,10 +266,9 @@ class ObdManager(
                 } catch (e: Exception) {
                     log("Connection error: ${e.message}", LogLine.Kind.ERROR)
                     val canRetry = settings().autoReconnect && everConnected && !userDisconnect
-                    // Lost on the move: the drive waits for the connection to come back, up to [lostEndMs].
-                    val goesOn = canRetry && recorder != null && (_carStatus.value == CarStatus.LOST || moving()) &&
-                        (silentSince == 0L || System.currentTimeMillis() - silentSince < lostEndMs)
-                    cleanup(keepDrive = goesOn)
+                    // Lost on the move, the drive waits for the connection to come back.
+                    val driveWaits = drives.connectionLost(willRetry = canRetry, moving = moving())
+                    closeLink()
                     if (!canRetry) {
                         _state.value = ConnState.Failed(target, e.message ?: "Connection failed")
                         onLinkChanged(false, target.label)
@@ -359,7 +282,7 @@ class ObdManager(
                     } else {
                         if (attempt == 7) log("Adapter not reachable (asleep or unpowered?). Trying again from time to time.")
                         // Lets GPS and the other phone sensors stop, unless a drive still needs them.
-                        if (!goesOn && linkUp) { linkUp = false; onLinkChanged(false, target.label) }
+                        if (!driveWaits && linkUp) { linkUp = false; onLinkChanged(false, target.label) }
                         val often = attempt <= 26
                         _state.value = ConnState.Connecting(target,
                             "Waiting for the adapter · trying again every ${if (often) "${slowRetryMs / 1000} s" else "${slowRetryMs * 4 / 60_000} min"}", reconnecting = true)
@@ -379,64 +302,20 @@ class ObdManager(
         userDisconnect = true
         job?.cancel()
         job = null
-        cleanup()
+        drives.disconnected()
+        closeLink()
         if (!silent) _state.value = ConnState.Disconnected
         onLinkChanged(false, "")
     }
 
-    /**
-     * Finish the session recording (saving its distance and fuel), close the transport and drop
-     * live readings. Trip figures are kept so a brief link loss doesn't reset the trip computer.
-     * With [keepDrive] the recording stays open for the next connection to carry on with.
-     */
-    private fun cleanup(keepDrive: Boolean = false) {
-        if (keepDrive) {
-            if (silentSince == 0L) silentSince = System.currentTimeMillis()
-            _carStatus.value = CarStatus.LOST
-        } else {
-            finishRecording()
-            _carStatus.value = CarStatus.ANSWERING
-        }
-        recordingLabel = null
+    /** Close the transport and drop live readings. Trip figures are kept, so a brief link loss doesn't reset them. */
+    private fun closeLink() {
         runCatching { transport?.close() }
         transport = null
         session = null
-        tripped.clear()
-        // Don't leave stale live readings on gauges; trip figures survive reconnects.
+        alertWatch.reset()
         _values.update { v -> v.filterKeys { it.startsWith("trip.") } }
     }
-
-    /** Save the drive being recorded, if any. It ends when the car went quiet, if it has. */
-    @Synchronized private fun finishRecording() {
-        recorder?.let { r ->
-            r.distanceKm = tripDistance - recorderTripBase
-            r.fuelL = tripFuel - recorderFuelBase
-            if (_carStatus.value == CarStatus.OFF && silentSince > 0) r.finish(silentSince) else r.finish()
-        }
-        recorder = null
-        silentSince = 0
-        _recording.value = false
-    }
-
-    /** Start recording a drive on the current connection. */
-    @Synchronized private fun startRecording() {
-        val (adapter, protocol, target) = recordingLabel ?: return
-        silentSince = 0
-        recorder = sessions.startRecording().also {
-            it.adapter = adapter
-            it.protocol = protocol
-            it.vehicle = _vehicle.value?.vin ?: ""
-        }
-        recorderTripBase = tripDistance
-        recorderFuelBase = tripFuel
-        _recording.value = true
-        tagRecording(target)
-    }
-
-    // Trip counters at the moment the current recording started, so each log stores only its own
-    // distance/fuel.
-    private var recorderTripBase = 0.0
-    private var recorderFuelBase = 0.0
 
     /**
      * One complete connection: open the transport, initialise the adapter and car, start recording,
@@ -471,18 +350,12 @@ class ObdManager(
         onUp()
         onLinkChanged(true, target.label)
 
-        recordingLabel = Triple(info.chipLabel + " · " + t.description, info.protocol.label + " · ${info.supportedPids.size} sensors" +
-            (if (info.timing.isEmpty()) "" else " · ${info.timing}"), target)
-        _carStatus.value = CarStatus.ANSWERING
-        silentSince = 0
-        if (recorder != null) log("Back again: the drive carries on")
-        else if (s.recordSessions) startRecording()
-        runCatching { sess.readVehicleInfo() }.getOrNull()?.let {
-            _vehicle.value = it
-            recorder?.vehicle = it.vin ?: ""
-        }
+        val protocol = "${info.protocol.label} · ${info.supportedPids.size} sensors" + if (info.timing.isEmpty()) "" else " · ${info.timing}"
+        drives.connected(DriveRecording.Label(info.chipLabel + " · " + t.description, protocol, target), computer.distanceKm, computer.fuelL)
+        _vehicle.value = runCatching { sess.readVehicleInfo() }.getOrNull()
+        drives.setVin(_vehicle.value?.vin)
         onCarIdentified(_vehicle.value?.vin, info.supportedPids, target)
-        tagRecording(target) // recognising the car by its VIN may just have switched vehicles
+        drives.carChanged() // recognising the car by its VIN may just have switched vehicles
         coroutineScope {
             val watch = launch { staleWatch() }
             try { pollLoop(sess) } finally { watch.cancel() }
@@ -499,13 +372,7 @@ class ObdManager(
     private suspend fun staleWatch() {
         while (currentCoroutineContext().isActive) {
             delay(1_000)
-            val lost = _carStatus.value == CarStatus.LOST
-            val limit = if (lost) lostEndMs else driveEndMs
-            if (silentSince > 0 && recorder != null && System.currentTimeMillis() - silentSince > limit) {
-                finishRecording()
-                _carStatus.value = CarStatus.OFF
-                log("Nothing from the car for ${limit / 1000} s: drive saved. A new one starts when it answers again.")
-            }
+            drives.endIfOver()
             if (!stalled && System.currentTimeMillis() - lastCarMs > staleMs) {
                 stalled = true
                 log("Nothing from the car for ${staleMs / 1000} s; gauges cleared until it answers")
@@ -516,143 +383,146 @@ class ObdManager(
 
     // ------------------------------------------------------------------ polling
 
+    /** What [askCar] did with its turn. */
+    private enum class Asked { NOTHING, HALF_A_PAIR, DONE }
+
+    // Whether the car is answering, as [pollLoop] sees it. Three requests in a row without an answer
+    // make it quiet, which lasts until it answers something.
+    private var unanswered = 0
+    private var quiet = false
+    private var lastRecovery = 0L
+
     /**
-     * The main loop while connected. Each cycle:
-     *  - hands control to the console, bus monitor or DBC listener if one of those is active;
-     *  - for J1939 trucks, reads the broadcast PGNs instead of request/response PIDs;
-     *  - otherwise sends the one request [PollScheduler] says is due next;
-     *  - reads battery voltage from the adapter every 4 s;
-     *  - runs [derive] for calculated values.
-     * If three requests in a row go unanswered the car has gone silent ([carWentQuiet]): engine values
-     * are cleared, the adapter is set up again every [recoverEveryMs], and in between one probe sensor
-     * is asked for, until the car answers.
-     * A dead link is detected either by an exception from the session or by the transport reporting
-     * it is closed, and both end the loop with an exception so [connect] can reconnect.
+     * The main loop while connected. Each turn sends one request, then works out the calculated values.
+     *
+     * Three things can take over from normal polling while active: [consoleMode] (the user is typing
+     * raw commands), [sniffing] (the CAN bus monitor is open) and broadcast CAN signals on screen. All
+     * three are checked between requests, so they take effect quickly.
+     *
+     * A dead link shows up as an exception from the session or as a transport that says it's closed.
+     * Both end the loop with an exception, so that [connect] can reconnect.
      */
     private suspend fun pollLoop(sess: ObdSession) {
-        var idle = false
-        var halfPair = false
-        var lastVoltage = 0L
-        lastTick = System.currentTimeMillis()
-        lastCarMs = lastTick; stalled = false
+        val started = System.currentTimeMillis()
+        computer.startClock(started)
+        lastCarMs = started; stalled = false
         scheduler.reset()
-        // Requests in a row the car hasn't answered, and whether we've decided it has gone quiet
-        // (ignition off). While quiet, only one sensor is asked for per cycle, as a probe.
-        var unanswered = 0
-        var quiet = false
-        var lastRecover = 0L
-        fun answered(ok: Boolean) {
-            if (ok) {
-                lastCarMs = System.currentTimeMillis(); stalled = false
-                unanswered = 0
-                if (quiet) {
-                    quiet = false
-                    _carStatus.value = CarStatus.ANSWERING
-                    log("The car is answering again")
-                    // Back within the grace period: same drive. After it: the last one was saved, start another.
-                    if (recorder != null) { silentSince = 0; _recording.value = true }
-                    else if (settings().recordSessions) { startRecording(); log("Recording a new drive") }
-                }
-            } else if (++unanswered >= 3 && !quiet) {
-                quiet = true
-                lastRecover = 0L
-                stalled = true // already cleared and logged here; the watchdog needn't say it again
-                carWentQuiet(sess.lastFailure)
-            }
-        }
+        unanswered = 0; quiet = false
+        var lastVoltage = 0L
         while (currentCoroutineContext().isActive && !userDisconnect) {
             if (consoleMode) { delay(200); continue }
             if (sniffing) { sniffLoop(sess); continue }
             val keys = subscriptions.values.flatten().toSet()
+            if (listenIfWanted(sess, keys)) continue
 
-            // Listening to broadcast CAN signals from a DBC replaces polling while they're on screen.
-            val canKeys = keys.filter { it.startsWith("can.") }
-            val d = dbc()
-            if (canKeys.isNotEmpty() && d != null && sess.adapterIsCan()) {
-                livePids = emptySet()
-                listenLoop(sess, d, canKeys.toSet())
-                continue
-            }
+            if (quiet) tryToRecover(sess)
+            val asked = if (sess.isJ1939) readTruck(sess) else askCar(sess, keys)
 
-            val now0 = System.currentTimeMillis()
-            // It looked switched off, but the phone says we're driving: the signal was lost after all.
-            if (quiet && _carStatus.value == CarStatus.OFF && (_values.value[Calculated.GPS_SPEED.key] ?: 0.0) > DRIVING_KMH) {
-                _carStatus.value = CarStatus.LOST
-                _recording.value = recorder != null
-                lastRecover = 0
-                log("GPS says the car is moving, so it isn't switched off")
-            }
-            if (quiet && now0 - lastRecover > recoverEveryMs) {
-                // Set the adapter up afresh, in case the fault is there and not a car that's switched off.
-                val back = sess.recover()
-                lastRecover = System.currentTimeMillis()
-                if (back) { log("The adapter was set up again and the car answered"); answered(true) }
-                // On the move the car is certainly there, so make the whole connection again.
-                else if (_carStatus.value == CarStatus.LOST && settings().autoReconnect) throw IllegalStateException("The car still isn't answering")
-            }
-            if (sess.isJ1939) {
-                livePids = null
-                val got = sess.pollJ1939()
-                if (got.isNotEmpty()) publish(got)
-                answered(got.isNotEmpty())
-            } else {
-                val plan = PollPlan.of(keys, sess.supported, customPids(), alertRules(), recording = recorder != null)
-                livePids = plan.pids
-                // While quiet, one sensor is asked for as a probe, whatever is on screen, so a parked car
-                // is noticed when it starts.
-                val req = if (quiet) PollRequest(listOf(PollScheduler.LEAD.firstOrNull { it in sess.supported } ?: 0x0C))
-                    else scheduler.next(plan, if (sess.multiPid) sess.maxBatch else 1)
-                idle = req == null
-                halfPair = req?.halfPair == true
-                if (req == null) lastCarMs = now0 // nothing to ask for: silence is expected, not a stall
-                else if (req.custom != null) {
-                    val data = sess.queryCustom(req.custom.request, req.custom.header)
-                    val v = data?.let { runCatching { Expression.cached(req.custom.equation).eval(it) }.getOrNull() }
-                    if (data != null) lastCarMs = System.currentTimeMillis()
-                    scheduler.result(req.custom.key, v)
-                    if (v != null) publish(mapOf(req.custom.key to v))
-                } else {
-                    val res = sess.queryPids(req.pids)
-                    answered(res.isNotEmpty())
-                    val out = HashMap<String, Double>()
-                    for (pid in req.pids) {
-                        val v = res[pid]?.let { data -> runCatching { Pids.byPid[pid]?.decode(data) }.getOrNull() }
-                        scheduler.result(PollScheduler.key(pid), v)
-                        if (v != null) out[PollScheduler.key(pid)] = v
-                    }
-                    if (out.isNotEmpty() && !quiet) publish(out)
-                }
-                // A sensor that's no longer being asked for would otherwise sit in [values] at its last
-                // reading for ever, on gauges, in the broadcast and on the widget.
-                if (!quiet) dropUnpolled(livePids)
-            }
-            if (!sess.isJ1939 && now0 - lastVoltage > 4_000) {
+            val now = System.currentTimeMillis()
+            if (!sess.isJ1939 && now - lastVoltage > VOLTAGE_EVERY_MS) {
                 sess.readVoltage()?.let { publish(mapOf(Calculated.VOLTAGE.key to it)) }
-                lastVoltage = now0
+                lastVoltage = now
             }
-            if (!halfPair) derive()
+            if (asked != Asked.HALF_A_PAIR) calculate()
+            if (transport?.isOpen != true) throw IllegalStateException("Link closed")
 
-            if (!(transport?.isOpen ?: false)) throw IllegalStateException("Link closed")
+            // Normally go straight on to the next request: the adapter is the bottleneck.
+            if (quiet && !drives.open) delay(3_000) // parked, drive saved: go easy on both batteries
+            else if (quiet || asked == Asked.NOTHING) delay(250)
+        }
+    }
 
-            // Otherwise go straight on to the next request: the adapter is the bottleneck. Parked with the
-            // drive saved, ask only every few seconds, to go easy on both batteries.
-            if (quiet && recorder == null) delay(3_000) else if (quiet || idle) delay(250)
+    /** Send the next request to the car and publish what comes back. */
+    private suspend fun askCar(sess: ObdSession, keys: Set<String>): Asked {
+        val plan = PollPlan.of(keys, sess.supported, customPids(), alertRules(), recording = drives.open)
+        livePids = plan.pids
+        // While the car is quiet, ask for one sensor as a probe, whatever is on screen, so that we
+        // notice when it starts.
+        val request = if (quiet) PollRequest(listOf(PollScheduler.LEAD.firstOrNull { it in sess.supported } ?: 0x0C))
+            else scheduler.next(plan, if (sess.multiPid) sess.maxBatch else 1)
+        when {
+            request == null -> lastCarMs = System.currentTimeMillis() // nothing to ask for, so silence is expected
+            request.custom != null -> askCustom(sess, request.custom)
+            else -> {
+                val replies = sess.queryPids(request.pids)
+                val out = HashMap<String, Double>()
+                for (pid in request.pids) {
+                    val value = replies[pid]?.let { data -> runCatching { Pids.byPid[pid]?.decode(data) }.getOrNull() }
+                    scheduler.result(PollScheduler.key(pid), value)
+                    if (value != null) out[PollScheduler.key(pid)] = value
+                }
+                heard(sess, replies.isNotEmpty())
+                publish(out)
+            }
+        }
+        // A sensor that's no longer being asked for would otherwise sit in [values] at its last reading
+        // for ever, on gauges, in the broadcast and on the widget.
+        if (!quiet) dropUnpolled(plan.pids)
+        return if (request == null) Asked.NOTHING else if (request.halfPair) Asked.HALF_A_PAIR else Asked.DONE
+    }
+
+    /** Read one custom PID and work out its equation. */
+    private suspend fun askCustom(sess: ObdSession, custom: CustomPid) {
+        val data = sess.queryCustom(custom.request, custom.header)
+        val value = data?.let { runCatching { Expression.cached(custom.equation).eval(it) }.getOrNull() }
+        if (data != null) lastCarMs = System.currentTimeMillis()
+        scheduler.result(custom.key, value)
+        if (value != null) publish(mapOf(custom.key to value))
+    }
+
+    /** J1939 trucks broadcast their readings all the time, so listen for a moment instead of asking. */
+    private suspend fun readTruck(sess: ObdSession): Asked {
+        livePids = null
+        val got = sess.pollJ1939()
+        publish(got)
+        heard(sess, got.isNotEmpty())
+        return Asked.DONE
+    }
+
+    // ------------------------------------------------------------------ a silent car
+
+    /** Note whether the car [answered] the last request, and act when it falls silent or comes back. */
+    private fun heard(sess: ObdSession, answered: Boolean) {
+        if (answered) {
+            lastCarMs = System.currentTimeMillis(); stalled = false
+            unanswered = 0
+            if (quiet) {
+                quiet = false
+                log("The car is answering again")
+                drives.carIsBack(computer.distanceKm, computer.fuelL)
+            }
+        } else if (++unanswered >= 3 && !quiet) {
+            quiet = true
+            lastRecovery = 0L
+            stalled = true // cleared and logged here, so the watchdog needn't say it again
+            val moving = moving()
+            drives.carWentSilent(moving)
+            log("The car has stopped answering (${sess.lastFailure}). " + if (moving) "It was moving, so this is a lost signal; the drive goes on."
+                else "It was standing still, so it was probably switched off.", LogLine.Kind.ERROR)
+            clearCarValues()
         }
     }
 
     /**
-     * The car has stopped answering. Decide from its speed whether it was switched off or the signal
-     * was lost, see [silentSince]. Either way, clear everything that came from the engine so gauges show "—" instead of the last reading, and so
-     * [derive] stops adding fuel and distance from it. Phone sensors, battery voltage and trip totals stay.
+     * While the car is silent, set the adapter up again every [RECOVER_EVERY_MS], in case the fault is
+     * there and not a car that's switched off. If that doesn't help and we're on the move, the car is
+     * certainly there, so throw to have [connect] make the whole connection again.
      */
-    private fun carWentQuiet(reason: String) {
-        val moving = moving()
-        silentSince = System.currentTimeMillis()
-        _carStatus.value = if (moving) CarStatus.LOST else CarStatus.OFF
-        _recording.value = recorder != null && moving
-        log("The car has stopped answering ($reason). " + if (moving) "It was moving, so this is a lost signal; the drive goes on."
-            else "It was standing still, so it was probably switched off.", LogLine.Kind.ERROR)
-        clearCarValues()
+    private suspend fun tryToRecover(sess: ObdSession) {
+        if (carStatus.value == CarStatus.OFF && (_values.value[Calculated.GPS_SPEED.key] ?: 0.0) > DRIVING_KMH) {
+            drives.movingAfterAll()
+            lastRecovery = 0L
+            log("GPS says the car is moving, so it isn't switched off")
+        }
+        if (System.currentTimeMillis() - lastRecovery < RECOVER_EVERY_MS) return
+        val back = sess.recover()
+        lastRecovery = System.currentTimeMillis()
+        if (back) {
+            log("The adapter was set up again and the car answered")
+            heard(sess, true)
+        } else if (carStatus.value == CarStatus.LOST && settings().autoReconnect) {
+            throw IllegalStateException("The car still isn't answering")
+        }
     }
 
     /** Was the car moving when last heard from, or is the phone moving now? */
@@ -664,7 +534,8 @@ class ObdManager(
 
     /** Drop every reading that came from the car, and everything worked out from them. */
     private fun clearCarValues() {
-        _values.update { v -> v.filterKeys { k -> !(k.startsWith("01.") || k.startsWith("custom.") || k.startsWith("j1939.") || k.startsWith("can.") || k in ENGINE_DERIVED || k == Calculated.SPEED_ERROR.key) } }
+        _values.update { v -> v.filterKeys { k -> !(k.startsWith("01.") || k.startsWith("custom.") || k.startsWith("j1939.") || k.startsWith("can.") ||
+            k in DriveComputer.FROM_ENGINE || k == Calculated.SPEED_ERROR.key) } }
     }
 
     /** Remove standard-PID readings that aren't in [live] (the PIDs being polled). Null means keep all. */
@@ -674,7 +545,22 @@ class ObdManager(
         _values.update { v -> if (v.keys.none(::stale)) v else v.filterKeys { !stale(it) } }
     }
 
+    // ------------------------------------------------------------------ broadcast CAN
+
     private fun ObdSession.adapterIsCan() = protocol.isCan && !isJ1939
+
+    /**
+     * If signals from the loaded DBC file are on screen, listen for them instead of polling. Returns
+     * false if there are none, so polling should go ahead.
+     */
+    private suspend fun listenIfWanted(sess: ObdSession, keys: Set<String>): Boolean {
+        val signals = keys.filter { it.startsWith("can.") }.toSet()
+        val file = dbc()
+        if (signals.isEmpty() || file == null || !sess.adapterIsCan()) return false
+        livePids = emptySet()
+        listenLoop(sess, file, signals)
+        return true
+    }
 
     /**
      * DBC mode: instead of polling, put the adapter into CAN monitor mode filtered to the message ids
@@ -686,7 +572,7 @@ class ObdManager(
         if (signals.isEmpty()) { delay(250); return }
         val byId = signals.groupBy { it.messageId }
         log("Listening to ${byId.size} CAN message(s) for ${signals.size} signal(s)")
-        var lastDerive = 0L
+        var lastCalculated = 0L
         sess.monitorCan(byId.keys, until = {
             userDisconnect || consoleMode || sniffing || subscriptions.values.flatten().toSet().filter { it.startsWith("can.") }.toSet() != keys
         }) { f ->
@@ -696,7 +582,7 @@ class ObdManager(
             publish(out)
             val now = System.currentTimeMillis()
             lastCarMs = now; stalled = false
-            if (now - lastDerive > 250) { derive(); lastDerive = now }
+            if (now - lastCalculated > 250) { calculate(); lastCalculated = now }
         }
     }
 
@@ -722,6 +608,8 @@ class ObdManager(
         _sniff.value = HashMap(stats)
     }
 
+    // ------------------------------------------------------------------ publishing values
+
     /**
      * Store new values: update [values], append to each key's rolling [History], record them in the
      * current session and check alert rules. All live values go through here.
@@ -730,141 +618,40 @@ class ObdManager(
         if (update.isEmpty()) return
         for ((k, v) in update) {
             history(k).add(time, v.toFloat())
-            liveRecorder?.record(time, k, v)
+            drives.write(time, k, v)
         }
         update["01.0D"]?.let { obdSpeedMs = time; lastCarSpeed = it }
         // publish() runs on the poll loop and on the main thread (phone sensors). update {} makes the
         // read-modify-write atomic, so one thread can't overwrite values the other just added.
         _values.update { old -> HashMap(old).apply { putAll(update) } }
-        checkAlerts(update, time)
+        alertWatch.check(alertRules(), update, time).forEach { _alerts.tryEmit(it) }
     }
 
     /**
-     * Fire an [AlertEvent] when a value crosses a rule's threshold. Each rule fires once on crossing,
-     * then stays quiet until the value has come back 2% past the threshold, so a value hovering around
-     * the limit doesn't beep continuously.
+     * Have [DriveComputer] work out the calculated values from the current readings, and put them with
+     * the rest. Only sensors being read right now are used, see [livePids].
      */
-    private fun checkAlerts(update: Map<String, Double>, time: Long) {
-        val rules = alertRules()
-        if (rules.isEmpty()) return
-        for (r in rules) {
-            if (!r.enabled) continue
-            val v = update[r.key] ?: continue
-            if (v.isNaN()) continue
-            val over = if (r.above) v >= r.threshold else v <= r.threshold
-            // Hysteresis: re-arm only once the value has moved back 2% past the threshold.
-            val clear = if (r.above) v < r.threshold - kotlin.math.abs(r.threshold) * 0.02 else v > r.threshold + kotlin.math.abs(r.threshold) * 0.02
-            val was = tripped[r.id] == true
-            if (over && !was) { tripped[r.id] = true; _alerts.tryEmit(AlertEvent(r, v, time)) }
-            else if (clear && was) tripped[r.id] = false
-        }
-    }
-
-    /**
-     * Compute calculated values from the current raw readings.
-     *
-     *  - Boost: manifold pressure minus barometric pressure (101.3 kPa if the car doesn't report it).
-     *  - AFR: lambda × the fuel's stoichiometric ratio from the vehicle profile.
-     *  - Airflow: the MAF sensor, or a speed-density estimate from RPM, MAP, intake temp and the
-     *    profile's engine size and volumetric efficiency.
-     *  - Power: about 1.32 hp per g/s of air at stoichiometric petrol; a rough rule of thumb that is
-     *    fine for comparisons but not a dyno figure.
-     *  - Fuel rate: the fuel-rate PID, or airflow ÷ stoich ÷ fuel density.
-     *  - Trip distance/fuel/time are integrated over the time since the previous call (capped at 2 s
-     *    so a stall in polling can't add a big jump). Only sensors being polled right now are used;
-     *    see [livePids].
-     *  - Range: remaining fuel at this trip's average consumption, or 10 L/100 km before 2 km of data.
-     */
-    @Synchronized private fun derive() {
+    @Synchronized private fun calculate() {
         val live = livePids
-        val v = _values.value.let { all ->
+        val current = _values.value.let { all ->
             if (live == null) all
             else all.filterKeys { k -> !k.startsWith("01.") || k.substring(3).toIntOrNull(16) in live }
         }
-        val p = profile()
-        val fuel = p.fuelType
         val now = System.currentTimeMillis()
-        val dt = ((now - lastTick) / 1000.0).coerceIn(0.0, 2.0)
-        lastTick = now
-        val out = HashMap<String, Double>()
-
-        // Boost is measured against the air outside. Many cars (the S70 among them) don't report
-        // barometric pressure, so fall back on the phone's barometer, then GPS altitude, then sea level.
-        // At 1,500 m the difference from sea level is 2.3 psi, which would otherwise show as missing boost.
-        val outside = v["01.33"] ?: (baroRaw.takeIf { !it.isNaN() } ?: v[Calculated.GPS_ALT.key])?.let { SpeedDensity.airPressureKpa(it) } ?: 101.3
-        v["01.0B"]?.let { map -> out[Calculated.BOOST.key] = map - outside }
-        // No manifold pressure sensor: turn airflow back into the pressure that would produce it
-        // (speed-density run backwards).
-        if (v["01.0B"] == null && (p.turbo || subscriptions.values.any { Calculated.BOOST_EST.key in it })) {
-            val air = v["01.10"]; val rpm = v["01.0C"]
-            if (air != null && rpm != null && rpm > 400 && p.displacementL > 0) {
-                // The filter drops the one-sample burst a snapped-open throttle gives; see SpikeFilter.
-                val mid = boostEst.add(air to rpm, now) { SpeedDensity.mapKpa(air, rpm, v["01.0F"] ?: 25.0, p) - outside }
-                // Without a turbo the manifold can't go above outside air pressure.
-                out[Calculated.BOOST_EST.key] = if (p.turbo) mid else mid.coerceAtMost(0.0)
-            } else boostEst.clear()
-        } else boostEst.clear()
-        val lambda = v["01.44"] ?: v["01.24"]
-        lambda?.let { out[Calculated.AFR.key] = it * fuel.stoich }
-
-        // Airflow: the MAF sensor if the car has one, otherwise speed-density from MAP/RPM/IAT.
-        // The ignition can be on with the engine stopped (just switched off, or stalled). The airflow
-        // sensor still reads a little then, which isn't fuel being burned or power being made.
-        val stopped = v["01.0C"]?.let { it < 50 } == true
-        val maf = v["01.10"] ?: run {
-            val rpm = v["01.0C"]; val map = v["01.0B"]
-            if (rpm != null && map != null) SpeedDensity.mafGs(rpm, map, v["01.0F"] ?: 25.0, p).also { out[Calculated.MAF_EST.key] = it } else null
-        }
-        // ~1.32 hp per g/s of air on petrol (stoichiometric, typical BSFC); 1 hp = 0.7457 kW
-        maf?.let { out[Calculated.POWER.key] = if (stopped) 0.0 else it * 1.32 * 0.7457 * (14.7 / fuel.stoich).coerceAtMost(1.6) }
-        val pct = v["01.62"]; val ref = v["01.63"]
-        if (pct != null && ref != null) out[Calculated.TORQUE_EST.key] = pct / 100 * ref
-
-        val fuelRate = v["01.5E"] ?: maf?.let { if (stopped) 0.0 else it * 3600.0 / (fuel.stoich * fuel.densityGL) }
-        val speed = v["01.0D"]
-        if (fuelRate != null) {
-            out[Calculated.FUEL_RATE.key] = fuelRate
-            if (speed != null) out[Calculated.ECONOMY.key] = if (speed > 3) fuelRate / speed * 100 else Double.NaN
-        }
-        // While the car's signal is lost, GPS keeps the distance going.
-        (speed ?: v[Calculated.GPS_SPEED.key]?.takeIf { _carStatus.value == CarStatus.LOST })?.let { tripDistance += it * dt / 3600.0 }
-        if (speed != null) {
-            recorder?.let { if (speed > it.maxSpeed) it.maxSpeed = speed }
-        }
-        if (fuelRate != null) tripFuel += fuelRate * dt / 3600.0
-        tripTime += dt
-        out[Calculated.TRIP_DISTANCE.key] = tripDistance
-        out[Calculated.TRIP_FUEL.key] = tripFuel
-        out[Calculated.TRIP_TIME.key] = tripTime
-        // Grade and climb from the phone's altitude; see LiveTerrain.
-        terrain.update(now, baroRaw.takeIf { !it.isNaN() }, v[Calculated.GPS_ALT.key],
-            (v["01.0D"] ?: v[Calculated.GPS_SPEED.key])?.div(3.6) ?: Double.NaN, tripDistance * 1000)
-        if (terrain.active) {
-            if (terrain.gradeValid) out[Calculated.GRADE.key] = terrain.gradePct
-            out[Calculated.TRIP_CLIMB.key] = terrain.climbM
-            out[Calculated.TRIP_DESCENT.key] = terrain.descentM
-        }
-        val tripL100 = if (tripDistance > 0.1) tripFuel / tripDistance * 100 else null
-        tripL100?.let { out[Calculated.TRIP_ECONOMY.key] = it }
-        if (tripTime > 5) out[Calculated.TRIP_AVG_SPEED.key] = tripDistance / tripTime * 3600
-        // Range: remaining fuel at this trip's consumption (or a conservative 10 L/100 km before there's
-        // data).
-        v["01.2F"]?.let { level ->
-            val l100 = tripL100?.takeIf { tripDistance > 2 } ?: 10.0
-            out[Calculated.RANGE.key] = level / 100 * p.tankL / l100 * 100
-        }
-        recorder?.let { it.distanceKm = tripDistance - recorderTripBase; it.fuelL = tripFuel - recorderFuelBase }
-
-        for ((k, x) in out) {
-            if (!x.isNaN() && !k.startsWith("trip.")) {
-                history(k).add(now, x.toFloat())
-                liveRecorder?.record(now, k, x)
-            }
+        val out = computer.calculate(
+            current, profile(), now,
+            estimateBoost = subscriptions.values.any { Calculated.BOOST_EST.key in it },
+            useGpsSpeed = carStatus.value == CarStatus.LOST,
+        )
+        drives.updateTotals(computer.distanceKm, computer.fuelL, current["01.0D"])
+        for ((k, x) in out) if (!x.isNaN() && !k.startsWith("trip.")) {
+            history(k).add(now, x.toFloat())
+            drives.write(now, k, x)
         }
         // Calculated values whose inputs have gone (sensor no longer polled, engine off) go too.
-        val gone = if (live == null) emptySet() else ENGINE_DERIVED - out.keys
+        val gone = if (live == null) emptySet() else DriveComputer.FROM_ENGINE - out.keys
         _values.update { old -> HashMap(old).apply { keys.removeAll(gone); putAll(out) } }
-        checkAlerts(out, now)
+        alertWatch.check(alertRules(), out, now).forEach { _alerts.tryEmit(it) }
     }
 
     private companion object {
@@ -872,65 +659,33 @@ class ObdManager(
         const val MOVING_KMH = 8.0
         /** GPS above this means driving, not somebody walking off with the phone. */
         const val DRIVING_KMH = 20.0
-        /** Values [derive] works out from engine sensors; they disappear when their inputs do. */
-        val ENGINE_DERIVED = setOf(
-            Calculated.BOOST.key, Calculated.BOOST_EST.key, Calculated.AFR.key, Calculated.MAF_EST.key, Calculated.POWER.key,
-            Calculated.TORQUE_EST.key, Calculated.FUEL_RATE.key, Calculated.ECONOMY.key, Calculated.RANGE.key,
-        )
-    }
-
-    /** Label the drive being recorded with the vehicle it belongs to (the active one, or the simulator). */
-    private fun tagRecording(target: ConnectTarget) {
-        val r = recorder ?: return
-        if (target is ConnectTarget.Demo) { r.carId = SessionStore.SIMULATOR; r.carName = "Simulator" }
-        else profile().let { r.carId = it.id; r.carName = it.name }
+        const val VOLTAGE_EVERY_MS = 4_000L
+        const val RECOVER_EVERY_MS = 10_000L
     }
 
     /** The selected car has changed (or been renamed) mid-connection: the drive being recorded follows it. */
-    fun retagRecording() {
-        val target = recordingLabel?.third ?: return
-        val before = recorder?.carId
-        tagRecording(target)
-        recorder?.let { if (before != null && before != it.carId) log("This drive is now filed under ${it.carName}") }
-    }
-
-    /** The id of the drive being recorded right now, or null. The Logs screen won't delete this one. */
-    val recordingId: String? get() = recorder?.id
+    fun retagRecording() = drives.carChanged()
 
     // ------------------------------------------------------------------ replay
 
     private var replayJob: Job? = null
 
-    /**
-     * Play a recorded drive back through [publish], so dashboards, graphs and alerts behave exactly as
-     * they did live. Timestamps are scaled by [speed] (2f plays twice as fast). GPS coordinates are
-     * skipped because they aren't gauge values. Any live connection is closed first.
-     */
+    /** Play a recorded drive back on the gauges; see [DriveReplay]. Any live connection is closed first. */
     fun startReplay(data: SessionData, speed: Float = 1f) {
         disconnect(silent = true)
         stopReplay()
-        val events = data.series.flatMap { (k, s) -> s.first.indices.map { Triple(s.first[it], k, s.second[it].toDouble()) } }
-            .filter { !it.second.startsWith("gps.lat") && !it.second.startsWith("gps.lon") && it.second != DriveAnalysis.BARO_RAW }
-            .sortedBy { it.first }
-        if (events.isEmpty()) return
-        val end = events.last().first.coerceAtLeast(1)
+        val replay = DriveReplay(data, speed)
+        if (replay.isEmpty) return
+        val title = data.summary.title
         replayJob = scope.launch {
-            _state.value = ConnState.Replaying(data.summary.title, 0f, speed)
-            var i = 0
-            val wall0 = System.currentTimeMillis()
-            while (isActive && i < events.size) {
-                val target = ((System.currentTimeMillis() - wall0) * speed).toLong()
-                val batch = HashMap<String, Double>()
-                while (i < events.size && events[i].first <= target) { batch[events[i].second] = events[i].third; i++ }
-                if (batch.isNotEmpty()) publish(batch)
-                _state.value = ConnState.Replaying(data.summary.title, (target.toFloat() / end).coerceIn(0f, 1f), speed)
-                delay(50)
-            }
+            _state.value = ConnState.Replaying(title, 0f, speed)
+            replay.play(publish = { publish(it) }, progress = { _state.value = ConnState.Replaying(title, it, speed) })
             _state.value = ConnState.Disconnected
             _values.value = emptyMap()
         }
     }
 
+    /** Stop a replay and clear the gauges. Does nothing if none is playing. */
     fun stopReplay() {
         if (replayJob == null) return
         replayJob?.cancel(); replayJob = null
@@ -940,20 +695,31 @@ class ObdManager(
 
     // ------------------------------------------------------------------ on-demand operations
 
-    // On-demand operations below are called from screens (Diagnose, console...) and need an active
-    // connection.
+    // Called from screens (Diagnose, the console...). Each needs an active connection. The details are
+    // described where they're implemented, in [ObdSession].
     private fun requireSession(): ObdSession = session ?: throw IllegalStateException("Not connected")
 
+    /** Stored, pending and permanent trouble codes. */
     suspend fun readDtcs(): List<Dtc> = requireSession().readDtcs().also { log("Read ${it.size} trouble code(s)") }
+    /** Clear trouble codes. True if the car confirmed it. */
     suspend fun clearDtcs(): Boolean = requireSession().clearDtcs().also { log(if (it) "Trouble codes cleared" else "Clear codes: no confirmation from ECU") }
+    /** The warning light and the emissions self-tests. */
     suspend fun readReadiness(): Readiness? = requireSession().readReadiness()
+    /** The readings stored when a code was set. */
     suspend fun readFreezeFrame(): FreezeFrame? = requireSession().readFreezeFrame()
+    /** VIN and part numbers. */
     suspend fun readVehicleInfo(): VehicleInfo = requireSession().readVehicleInfo().also { _vehicle.value = it }
+    /** On-board monitoring test results. */
     suspend fun readMode06(progress: (String) -> Unit = {}): List<TestResult> = requireSession().readMode06(progress)
+    /** Oxygen sensor test results, on older cars. */
     suspend fun readMode05(progress: (String) -> Unit = {}): List<TestResult> = requireSession().readMode05(progress)
+    /** How often each self-test has run. */
     suspend fun readEmissionsInfo(): ObdSession.EmissionsInfo = requireSession().readEmissionsInfo()
+    /** Look for every computer in the car, and its codes. */
     suspend fun scanModules(progress: (Int, Int, Int) -> Unit): List<ObdSession.Module> = requireSession().scanModules(progress)
-    suspend fun clearModule(m: ObdSession.Module): Boolean = requireSession().clearModule(m).also { log("Clear module %03X: %s".format(m.requestId, if (it) "ok" else "no confirmation")) }
+    /** Clear the codes of one computer found by [scanModules]. */
+    suspend fun clearModule(m: ObdSession.Module): Boolean =
+        requireSession().clearModule(m).also { log("Clear module %03X: %s".format(m.requestId, if (it) "ok" else "no confirmation")) }
 
     /** Send a raw command from the adapter console and return the reply. Both sides are logged. */
     suspend fun console(cmd: String): String {

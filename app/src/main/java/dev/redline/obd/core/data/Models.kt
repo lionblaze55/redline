@@ -230,6 +230,7 @@ object MetricCatalog {
  */
 class UnitFormatter(val s: AppSettings) {
 
+    /** The unit to show after [m]'s value, "" if it has none. */
     fun unit(m: Metric): String = m.unitLabel ?: unit(m.quantity)
 
     fun unit(q: Quantity): String = when (q) {
@@ -257,6 +258,10 @@ class UnitFormatter(val s: AppSettings) {
         Quantity.POWER -> if (s.imperial) "hp" else "kW"
     }
 
+    /** A metric value as text in the user's units, such as "12.3 mi". */
+    fun text(q: Quantity, v: Double, decimals: Int): String = "%.${decimals}f %s".format(Locale.US, convert(q, v), unit(q))
+
+    /** A metric value in the user's units. */
     fun convert(q: Quantity, v: Double): Double = when (q) {
         Quantity.TEMPERATURE -> if (s.imperial) v * 9 / 5 + 32 else v
         Quantity.SPEED -> if (s.imperial) v * 0.621371 else v

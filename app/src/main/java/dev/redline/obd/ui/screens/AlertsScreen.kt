@@ -4,7 +4,6 @@
  */
 package dev.redline.obd.ui.screens
 
-import dev.redline.obd.ui.components.fmt1
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +21,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -45,9 +43,11 @@ import dev.redline.obd.core.data.AlertRule
 import dev.redline.obd.core.data.MetricCatalog
 import dev.redline.obd.core.data.UnitFormatter
 import dev.redline.obd.ui.components.Panel
+import dev.redline.obd.ui.components.RowDivider
 import dev.redline.obd.ui.components.SectionLabel
 import dev.redline.obd.ui.components.Segmented
 import dev.redline.obd.ui.components.ToggleRow
+import dev.redline.obd.ui.components.fmt1
 import dev.redline.obd.ui.theme.LocalGauge
 
 @Composable
@@ -67,7 +67,7 @@ fun AlertsContent(app: RedlineApp) {
         Panel(padding = false) {
             if (rules.isEmpty()) Text("No alerts.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             rules.forEachIndexed { i, r ->
-                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (i > 0) RowDivider()
                 val m = MetricCatalog.find(r.key, custom, dbc)
                 Row(Modifier.fillMaxWidth().clickable { editing = r }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

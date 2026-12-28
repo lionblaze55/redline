@@ -20,7 +20,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -43,13 +42,12 @@ import dev.redline.obd.core.data.FuelType
 import dev.redline.obd.core.data.UnitFormatter
 import dev.redline.obd.core.data.VehicleProfile
 import dev.redline.obd.ui.components.Panel
+import dev.redline.obd.ui.components.RowDivider
 import dev.redline.obd.ui.components.Segmented
 import dev.redline.obd.ui.components.StatusDot
 import dev.redline.obd.ui.components.fmt1
 import dev.redline.obd.ui.theme.LocalGauge
 import java.util.Locale
-
-
 
 @Composable
 fun VehiclesContent(app: RedlineApp) {
@@ -68,7 +66,7 @@ fun VehiclesContent(app: RedlineApp) {
         )
         Panel(padding = false) {
             profiles.forEachIndexed { i, p ->
-                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (i > 0) RowDivider()
                 Row(Modifier.fillMaxWidth().clickable { app.store.update { it.copy(activeProfile = p.id) } }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     StatusDot(if (p.id == settings.activeProfile) LocalGauge.current.good else LocalGauge.current.track)
                     Spacer(Modifier.width(12.dp))
