@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import dev.redline.obd.ui.theme.LocalGauge
 import java.util.Locale
 
+/** A small heading above a [Panel]. */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
@@ -56,6 +57,7 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/** The rounded card most content sits in. Turn [padding] off when it holds rows that pad themselves. */
 @Composable
 fun Panel(modifier: Modifier = Modifier, padding: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     Column(
@@ -69,11 +71,13 @@ fun Panel(modifier: Modifier = Modifier, padding: Boolean = true, content: @Comp
     )
 }
 
+/** A coloured dot, [size] dp across. */
 @Composable
 fun StatusDot(color: Color, size: Int = 8) {
     Box(Modifier.size(size.dp).clip(CircleShape).background(color))
 }
 
+/** A settings row with a switch. */
 @Composable
 fun ToggleRow(title: String, subtitle: String? = null, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
@@ -89,6 +93,7 @@ fun ToggleRow(title: String, subtitle: String? = null, checked: Boolean, onChang
     }
 }
 
+/** A row that opens something, with an optional value on the right. */
 @Composable
 fun NavRow(title: String, subtitle: String? = null, trailing: String? = null, onClick: () -> Unit) {
     Row(
@@ -105,6 +110,7 @@ fun NavRow(title: String, subtitle: String? = null, trailing: String? = null, on
     }
 }
 
+/** A settings row that shows the current choice and opens a menu of [options]. */
 @Composable
 fun <T> ChoiceRow(title: String, options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -118,6 +124,7 @@ fun <T> ChoiceRow(title: String, options: List<T>, selected: T, label: (T) -> St
     }
 }
 
+/** A row of buttons for a few options, one of them selected. */
 @Composable
 fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
     SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
@@ -131,6 +138,7 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier:
     }
 }
 
+/** What a screen shows when it has nothing yet, saying how to change that. [action] is an optional button. */
 @Composable
 fun EmptyState(title: String, body: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     Column(modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {

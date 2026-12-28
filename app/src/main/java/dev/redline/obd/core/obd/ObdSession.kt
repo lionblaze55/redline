@@ -52,6 +52,7 @@ data class AdapterInfo(
     val chipLabel: String get() = stn ?: version
 }
 
+/** Something about the adapter or car stopped us. [message] is shown to the user, so it says what to check. */
 class ObdException(message: String) : Exception(message)
 
 /** Mode 09 data: VIN, calibration IDs (software part numbers) and ECU names keyed by ECU address. */

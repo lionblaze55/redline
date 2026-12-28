@@ -56,6 +56,7 @@ import dev.redline.obd.ui.components.SectionLabel
 import dev.redline.obd.ui.components.Segmented
 import dev.redline.obd.ui.components.ToggleRow
 
+/** The whole page. */
 @SuppressLint("MissingPermission")
 @Composable
 fun IntegrationsContent(app: RedlineApp) {

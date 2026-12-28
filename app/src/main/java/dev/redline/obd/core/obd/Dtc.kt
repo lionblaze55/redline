@@ -351,6 +351,7 @@ data class Readiness(
     val compressionIgnition: Boolean,
     val monitors: List<Monitor>,
 ) {
+    /** One emissions self-test: whether the car has it, and whether it has finished. */
     data class Monitor(val name: String, val supported: Boolean, val complete: Boolean)
 
     companion object {

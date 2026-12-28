@@ -123,6 +123,7 @@ class PollScheduler {
         backoff[key] = if (moved) 1 else minOf((backoff[key] ?: 1) * 2, MAX_BACKOFF)
     }
 
+    /** Forget everything, for a new connection. */
     fun reset() { turn = 0; airNext = null; asked.clear(); backoff.clear(); last.clear() }
 
     companion object {

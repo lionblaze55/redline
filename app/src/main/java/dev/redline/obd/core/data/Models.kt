@@ -10,8 +10,11 @@ import dev.redline.obd.core.obd.Quantity
 import java.util.Locale
 import kotlin.math.abs
 
+/** The units offered for pressure. */
 enum class PressureUnit(val label: String) { PSI("psi"), KPA("kPa"), BAR("bar") }
+/** The units offered for fuel economy. */
 enum class EconomyUnit(val label: String) { MPG_US("mpg"), MPG_UK("mpg (UK)"), L_100KM("L/100 km"), KM_L("km/L") }
+/** The app's theme. SYSTEM follows the phone. */
 enum class ThemeMode { SYSTEM, DARK, LIGHT }
 /**
  * Fuel properties used by calculations: [stoich] is the stoichiometric air/fuel ratio (for AFR
@@ -165,6 +168,7 @@ data class CustomPid(
     val decimals: Int = 1,
 ) {
     val key get() = "custom.$id"
+    /** This PID as a [Metric], which is what gauges and lists work with. */
     fun metric() = Metric(key, name, short.ifBlank { name.take(10) }, Quantity.NONE, min, max, decimals, unitLabel = unit, category = "Custom")
 }
 
@@ -194,6 +198,7 @@ object MetricCatalog {
     private val builtIn: List<Metric> by lazy { Pids.ALL.map { it.metric() } + Calculated.ALL }
     private val builtInByKey: Map<String, Metric> by lazy { builtIn.associateBy { it.key } }
 
+    /** Every value there is: standard, calculated, the user's custom PIDs and the signals in the DBC file. */
     fun all(custom: List<CustomPid>, dbc: Dbc? = null): List<Metric> =
         builtIn + custom.map { it.metric() } + (dbc?.allSignals?.map { it.metric() } ?: emptyList())
 
@@ -233,6 +238,7 @@ class UnitFormatter(val s: AppSettings) {
     /** The unit to show after [m]'s value, "" if it has none. */
     fun unit(m: Metric): String = m.unitLabel ?: unit(m.quantity)
 
+    /** The unit [q] is shown in, "" if it has none. */
     fun unit(q: Quantity): String = when (q) {
         Quantity.NONE, Quantity.COUNT -> ""
         Quantity.PERCENT -> "%"
@@ -344,15 +350,18 @@ class UnitFormatter(val s: AppSettings) {
         return Math.floor(lo / step + 1e-9) * step to Math.ceil(hi / step - 1e-9) * step
     }
 
+    /** How many decimals to show for [m]. Some units need more than others. */
     fun decimals(m: Metric): Int = when {
         m.quantity == Quantity.PRESSURE && s.pressureUnit == PressureUnit.BAR -> 2
         m.quantity == Quantity.PRESSURE && s.pressureUnit == PressureUnit.PSI -> maxOf(m.decimals, 1)
         else -> m.decimals
     }
 
+    /** [canonical] in the user's units, or null if there is no reading. */
     fun display(m: Metric, canonical: Double?): Double? =
         canonical?.takeIf { !it.isNaN() }?.let { convert(m.quantity, it) }
 
+    /** [canonical] as text in the user's units without the unit, or "—" if there is no reading. */
     fun format(m: Metric, canonical: Double?): String {
         val v = display(m, canonical) ?: return "—"
         if (m.quantity == Quantity.TIME) return duration(v)
@@ -361,6 +370,7 @@ class UnitFormatter(val s: AppSettings) {
         return if (s.startsWith("-") && abs(v) < 0.5 * Math.pow(10.0, -d.toDouble())) s.substring(1) else s
     }
 
+    /** Like [format], with the unit. */
     fun withUnit(m: Metric, canonical: Double?): String {
         val u = unit(m)
         val v = format(m, canonical)
@@ -368,6 +378,7 @@ class UnitFormatter(val s: AppSettings) {
     }
 
     companion object {
+        /** Seconds as "4:05" or "1:04:05". */
         fun duration(seconds: Double): String {
             val t = seconds.toLong().coerceAtLeast(0)
             val h = t / 3600; val m = (t % 3600) / 60; val sec = t % 60

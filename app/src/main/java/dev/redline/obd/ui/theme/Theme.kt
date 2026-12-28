@@ -21,6 +21,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import dev.redline.obd.core.data.ThemeMode
 
+/**
+ * The colours gauges and charts are drawn with. Read them from [LocalGauge]. [graph] is one colour per
+ * line on a chart.
+ */
 @Immutable
 data class GaugeColors(
     val track: Color,
@@ -53,6 +57,7 @@ private val LightGauge = GaugeColors(
 /** Dashboard mode is always pure black for OLED panels at night. */
 val DashGauge = DarkGauge.copy(tile = Color(0xFF000000), tileBorder = Color(0xFF15181D))
 
+/** The gauge colours for the current theme. Dashboard mode swaps in [DashGauge]. */
 val LocalGauge = staticCompositionLocalOf { DarkGauge }
 
 private val darkScheme = darkColorScheme(
@@ -94,6 +99,7 @@ private val typography = Typography(
 /** Tabular figures so numbers don't jitter as they change. */
 val Numeric = TextStyle(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium, letterSpacing = (-0.5).sp)
 
+/** Wraps the whole app in its colours and type. */
 @Composable
 fun RedlineTheme(mode: ThemeMode, content: @Composable () -> Unit) {
     val dark = when (mode) {

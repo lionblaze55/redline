@@ -50,6 +50,7 @@ import dev.redline.obd.ui.components.ToggleRow
 import dev.redline.obd.ui.components.fmt1
 import dev.redline.obd.ui.theme.LocalGauge
 
+/** The list of alerts, and the editor for one. */
 @Composable
 fun AlertsContent(app: RedlineApp) {
     val rules by app.store.alerts.collectAsState()

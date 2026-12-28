@@ -19,6 +19,7 @@ data class TestResult(
     val passed: Boolean get() = (min == null || value >= min) && (max == null || value <= max)
 }
 
+/** Decodes on-board test results (Mode 06, and Mode 05 on older cars) and names the tests. */
 object Monitors {
 
     /** Unit and Scaling IDs (UASID): scale, offset, unit, signed. */

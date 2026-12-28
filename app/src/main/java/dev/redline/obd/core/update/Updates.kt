@@ -12,6 +12,7 @@ data class ReleaseInfo(val version: String, val notes: String, val apkUrl: Strin
 /** The newest release and the combined changelog of every release newer than the installed one. */
 data class UpdateInfo(val latest: ReleaseInfo, val changelog: List<Pair<String, String>>)
 
+/** The parts of the update check that need no network: comparing versions and reading GitHub's answer. */
 object Updates {
     /**
      * Compares two version names like "0.4.2" or "v1.0.0-beta". Numeric parts are compared in

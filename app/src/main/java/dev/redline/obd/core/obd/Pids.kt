@@ -79,6 +79,7 @@ class PidDef(
     val decode: (IntArray) -> Double,
 ) {
     val key = "01.%02X".format(pid)
+    /** This PID as a [Metric], which is what gauges and lists work with. */
     fun metric() = Metric(key, name, short, quantity, min, max, decimals, setOf(pid), category = category)
 }
 

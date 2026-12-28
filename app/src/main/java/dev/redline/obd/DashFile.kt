@@ -20,6 +20,7 @@ import org.json.JSONObject
 object DashFile {
     const val EXTENSION = ".redline-dash.json"
 
+    /** [pages] as JSON, for the preferences file and for sharing. */
     fun pagesToJson(pages: List<DashPage>): JSONArray {
         val arr = JSONArray()
         for (page in pages) {
@@ -53,6 +54,7 @@ object DashFile {
             )
         }
 
+    /** A whole dashboard file, ready to save or share. */
     fun encode(name: String, pages: List<DashPage>): String = JSONObject().apply {
         put("redline", "dashboard"); put("version", 1); put("name", name); put("pages", pagesToJson(pages))
     }.toString(2)

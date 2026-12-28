@@ -43,6 +43,7 @@ object Integrations {
     fun variableName(key: String): String =
         key.replace('.', '_').let { if (it.first().isDigit()) "pid_$it" else it }
 
+    /** Start both loops. They run for as long as the app does, and do nothing while their setting is off. */
     fun start(app: RedlineApp, scope: CoroutineScope) {
         // Tasker/automation broadcast, once a second
         scope.launch {

@@ -78,6 +78,7 @@ object J1939 {
         return out
     }
 
+    /** What a truck's fault code means, or null if [code] isn't one. */
     fun describe(code: String): String? {
         val m = Regex("SPN (\\d+) FMI (\\d+)").find(code) ?: return null
         val spn = m.groupValues[1].toInt(); val fmi = m.groupValues[2].toInt()

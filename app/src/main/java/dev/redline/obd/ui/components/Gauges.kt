@@ -111,6 +111,7 @@ class GaugeModel(
 
 private fun GaugeColors.levelColor(level: Int) = when (level) { 2 -> alarm; 1 -> warn; else -> accent }
 
+/** One dashboard tile: the card, with the gauge for its [style] inside. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GaugeTile(
@@ -147,6 +148,7 @@ fun GaugeTile(
 private const val START = 135f
 private const val SWEEP = 270f
 
+/** A round gauge with a needle. The coloured parts of the ring show where the warning and alarm start. */
 @Composable
 fun DialGauge(m: GaugeModel, modifier: Modifier = Modifier) {
     val c = LocalGauge.current
@@ -228,6 +230,7 @@ fun DialGauge(m: GaugeModel, modifier: Modifier = Modifier) {
 
 // ------------------------------------------------------------------ bar
 
+/** A number over a horizontal bar. */
 @Composable
 fun BarGauge(m: GaugeModel, modifier: Modifier = Modifier) {
     val c = LocalGauge.current
@@ -267,6 +270,7 @@ fun BarGauge(m: GaugeModel, modifier: Modifier = Modifier) {
 
 // ------------------------------------------------------------------ digital
 
+/** A large number with a small graph of the last minute. */
 @Composable
 fun DigitalGauge(m: GaugeModel, modifier: Modifier = Modifier) {
     val c = LocalGauge.current
@@ -293,6 +297,7 @@ fun DigitalGauge(m: GaugeModel, modifier: Modifier = Modifier) {
 
 // ------------------------------------------------------------------ graph
 
+/** A graph of the last minute with the current number. */
 @Composable
 fun GraphGauge(m: GaugeModel, modifier: Modifier = Modifier) {
     val c = LocalGauge.current
@@ -314,6 +319,7 @@ fun GraphGauge(m: GaugeModel, modifier: Modifier = Modifier) {
     }
 }
 
+/** A tile's name. Up to two lines, so it can be plain words and not an abbreviation. */
 @Composable
 fun TileLabel(text: String, modifier: Modifier = Modifier) {
     val c = LocalGauge.current
@@ -327,8 +333,10 @@ fun TileLabel(text: String, modifier: Modifier = Modifier) {
 
 // ------------------------------------------------------------------ charts
 
+/** One line on a chart: times in ms, values in display units, colour and name. */
 class ChartSeries(val t: LongArray, val v: FloatArray, val color: Color, val label: String = "")
 
+/** A small line graph without axes, scaled to its own lowest and highest value. */
 @Composable
 fun Sparkline(t: LongArray, v: FloatArray, color: Color, modifier: Modifier = Modifier, fill: Boolean = false) {
     Canvas(modifier) {
@@ -428,6 +436,7 @@ fun LineChart(
 
 // ------------------------------------------------------------------ helpers
 
+/** About [target] round numbers between [lo] and [hi], for axis marks. */
 fun niceTicks(lo: Double, hi: Double, target: Int): List<Double> {
     val span = hi - lo
     if (span <= 0) return listOf(lo)
@@ -441,6 +450,7 @@ fun niceTicks(lo: Double, hi: Double, target: Int): List<Double> {
     return out
 }
 
+/** [v] as short as it can be on an axis covering [span]: "3k", "2.5", "80". */
 fun tickLabel(v: Double, span: Double): String = when {
     abs(v) >= 1000 && span >= 2000 -> String.format(Locale.US, "%.0fk", v / 1000).let { if (v % 1000 != 0.0) String.format(Locale.US, "%.1fk", v / 1000) else it }
     span < 5 -> String.format(Locale.US, "%.1f", v)

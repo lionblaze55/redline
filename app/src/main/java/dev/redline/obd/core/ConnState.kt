@@ -20,10 +20,15 @@ import java.util.Locale
  *  - [Replaying]: no adapter; a recorded session is being played back through the live pipeline.
  */
 sealed class ConnState {
+    /** Nothing open. */
     data object Disconnected : ConnState()
+    /** [step] is the stage to show, such as "Detecting protocol". */
     data class Connecting(val target: ConnectTarget, val step: String, val reconnecting: Boolean = false) : ConnState()
+    /** [transport] describes the link, such as "Bluetooth (OBDII)". */
     data class Connected(val target: ConnectTarget, val info: AdapterInfo, val transport: String) : ConnState()
+    /** [message] says what to check. */
     data class Failed(val target: ConnectTarget, val message: String) : ConnState()
+    /** [progress] runs from 0 to 1. */
     data class Replaying(val title: String, val progress: Float, val speed: Float) : ConnState()
 }
 
@@ -32,6 +37,7 @@ sealed class ConnState {
  * TX/RX lines are only produced while traffic logging is on, because they are very chatty.
  */
 data class LogLine(val time: Long, val text: String, val kind: Kind = Kind.INFO) {
+    /** Sent to the adapter (TX), received (RX), something that went wrong, or anything else. */
     enum class Kind { INFO, TX, RX, ERROR }
     val clock: String get() = CLOCK.get()!!.format(Date(time))
 

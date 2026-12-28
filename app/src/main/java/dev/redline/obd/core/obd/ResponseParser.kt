@@ -61,7 +61,9 @@ class EcuMessage(val ecu: String, val data: IntArray) {
  * command...).
  */
 sealed class ParseResult {
+    /** At least one ECU answered. */
     data class Ok(val messages: List<EcuMessage>) : ParseResult()
+    /** No usable answer. [kind] is the adapter's own word for it, such as "NO DATA". */
     data class Error(val kind: String, val raw: String) : ParseResult()
 }
 

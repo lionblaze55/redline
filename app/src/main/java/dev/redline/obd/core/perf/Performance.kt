@@ -31,6 +31,7 @@ class DragTimer(private val splitsM: List<Pair<String, Double>> = DEFAULT_SPLITS
 
     fun reset() { phase = Phase.WAITING_FOR_STOP; elapsed = 0.0; distanceM = 0.0; splits.clear() }
 
+    /** Add a speed reading: the time in ms and km/h. */
     fun feed(t: Long, kmh: Double) {
         when (phase) {
             Phase.WAITING_FOR_STOP, Phase.DONE -> if (kmh < 1.0) { phase = Phase.READY; splits.clear(); distanceM = 0.0; elapsed = 0.0 }
@@ -74,6 +75,7 @@ class SprintTimer(var targetKmh: Double) {
     private var lastT = 0L
     private var lastV = 0.0
 
+    /** Add a speed reading: the time in ms and km/h. */
     fun feed(t: Long, kmh: Double) {
         when (phase) {
             DragTimer.Phase.WAITING_FOR_STOP, DragTimer.Phase.DONE -> if (kmh < 1.0) phase = DragTimer.Phase.READY
@@ -99,6 +101,7 @@ class SprintTimer(var targetKmh: Double) {
  * during the stop, or drifting 20 km/h under the start speed without braking, cancels the run.
  */
 class BrakeTimer(var fromKmh: Double) {
+    /** Waiting to be fast enough, fast enough, braking, stopped. */
     enum class Phase { ARMING, ARMED, BRAKING, DONE }
     var phase = Phase.ARMING; private set
     var seconds = 0.0; private set
@@ -107,6 +110,7 @@ class BrakeTimer(var fromKmh: Double) {
     private var lastT = 0L
     private var lastV = 0.0
 
+    /** Add a speed reading: the time in ms and km/h. */
     fun feed(t: Long, kmh: Double) {
         when (phase) {
             Phase.ARMING, Phase.DONE -> if (kmh >= fromKmh + 2) { phase = Phase.ARMED }
@@ -132,7 +136,9 @@ class BrakeTimer(var fromKmh: Double) {
  * drag figures and on how smoothly the car reports speed; treat it as a before/after tool.
  */
 object Dyno {
+    /** One point on the curve: engine speed, wheel power and wheel torque. */
     data class Point(val rpm: Double, val kw: Double, val nm: Double)
+    /** The whole curve, averaged every 250 rpm, and its peaks. */
     data class Result(
         val points: List<Point>, val peakKw: Double, val peakKwRpm: Double, val peakNm: Double, val peakNmRpm: Double,
         /** Average road grade over the pull (%). Non-zero means the hill correction was applied. */
@@ -211,6 +217,7 @@ object SpeedDensity {
         return mafGs * 120 * (iatC + 273.15) * 8.314 / (28.97 * rpm * p.volumetricEfficiency * p.displacementL)
     }
 
+    /** Airflow in g/s from engine speed, manifold pressure and intake temperature. */
     fun mafGs(rpm: Double, mapKpa: Double, iatC: Double, p: VehicleProfile): Double {
         val iatK = iatC + 273.15
         if (iatK <= 0 || rpm <= 0) return 0.0

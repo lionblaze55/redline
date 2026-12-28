@@ -62,6 +62,7 @@ import dev.redline.obd.ui.components.Sparkline
 import dev.redline.obd.ui.theme.LocalGauge
 import dev.redline.obd.ui.theme.Numeric
 
+/** The whole tab. */
 @Composable
 fun LiveScreen(app: RedlineApp) {
     val state by app.obd.state.collectAsState()

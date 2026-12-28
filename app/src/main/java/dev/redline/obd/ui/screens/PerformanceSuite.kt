@@ -67,6 +67,7 @@ import kotlin.math.sqrt
 
 private enum class PerfTab(val label: String) { SPRINT("0–60"), DRAG("¼ mile"), BRAKE("Braking"), DYNO("Dyno"), G("G-meter") }
 
+/** The page with its tabs. [initialTab] opens one directly, for screenshots. */
 @Composable
 fun PerformanceSuite(app: RedlineApp, initialTab: Int = 0) {
     var tab by remember { mutableStateOf(PerfTab.entries[initialTab.coerceIn(0, PerfTab.entries.size - 1)]) }
@@ -99,6 +100,7 @@ private fun BigTime(v: Double, done: Boolean) {
     Text(String.format(Locale.US, "%.2f", v), style = Numeric, fontSize = 84.sp, color = if (done) g.good else MaterialTheme.colorScheme.onSurface)
 }
 
+/** Small grey text explaining how to use a tool. */
 @Composable
 internal fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))

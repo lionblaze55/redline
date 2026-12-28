@@ -49,6 +49,7 @@ import dev.redline.obd.ui.components.fmt1
 import dev.redline.obd.ui.theme.LocalGauge
 import java.util.Locale
 
+/** The list of cars, and the editor for one. */
 @Composable
 fun VehiclesContent(app: RedlineApp) {
     val profiles by app.store.profiles.collectAsState()

@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** The adapter printed no prompt in time. */
 class ElmTimeoutException(val command: String) : Exception("Adapter didn't answer \"$command\"")
 
 /**
@@ -29,11 +30,13 @@ class ElmConnection(
     @Volatile var timeoutScale: Double = 1.0
     @Volatile var traffic: ((tx: String, rx: String) -> Unit)? = null
 
+    /** Send one command and return the reply, without the prompt. Throws [ElmTimeoutException] if none comes. */
     suspend fun command(cmd: String, timeoutMs: Long = 2_000): String = mutex.withLock { exchange(cmd, timeoutMs) }
 
     /** Run several commands without other coroutines slipping requests in between (e.g. ATSH + request + restore). */
     suspend fun <T> batch(block: suspend Batch.() -> T): T = mutex.withLock { block(batchImpl) }
 
+    /** Sends commands inside [batch], where nothing else can get in between. */
     interface Batch { suspend fun send(cmd: String, timeoutMs: Long = 2_000): String }
 
     private val batchImpl = object : Batch {

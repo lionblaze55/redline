@@ -10,8 +10,10 @@ import dev.redline.obd.core.obd.Expression
  */
 object TorqueCsv {
 
+    /** The PIDs read, and the rows left out as (name, reason). */
     data class ImportResult(val pids: List<CustomPid>, val skipped: List<Pair<String, String>>)
 
+    /** Read a file. [newId] gives each PID an id. */
     fun import(text: String, newId: () -> String): ImportResult {
         val out = mutableListOf<CustomPid>()
         val skipped = mutableListOf<Pair<String, String>>()
@@ -45,6 +47,7 @@ object TorqueCsv {
         return ImportResult(out, skipped)
     }
 
+    /** Write [pids] in the same format. */
     fun export(pids: List<CustomPid>): String = buildString {
         append("Name,ShortName,ModeAndPID,Equation,Min Value,Max Value,Units,Header\n")
         for (p in pids) {

@@ -177,6 +177,7 @@ class LiveTerrain {
         grade.add(distanceM, a)
     }
 
+    /** Start climb and grade again from zero, for a trip reset. */
     fun restart() { source = null }
 }
 

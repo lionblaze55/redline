@@ -15,8 +15,13 @@ import dev.redline.obd.core.obd.Quantity
  */
 class Dbc(val name: String, val messages: Map<Long, Message>) {
 
+    /** One message: its CAN id, name, length in bytes ([dlc]) and the signals packed into it. */
     data class Message(val id: Long, val name: String, val dlc: Int, val signals: List<Signal>)
 
+    /**
+     * One value inside a message: where its bits are, and how to turn them into a number: raw ×
+     * [factor] + [offset].
+     */
     data class Signal(
         val message: String,
         val messageId: Long,

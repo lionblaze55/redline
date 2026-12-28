@@ -55,6 +55,7 @@ import dev.redline.obd.ui.components.fmt1
 import dev.redline.obd.ui.theme.LocalGauge
 import dev.redline.obd.ui.theme.Numeric
 
+/** The whole page. [autoMonitor] starts monitoring straight away, for screenshots. */
 @Composable
 fun CanMonitorContent(app: RedlineApp, autoMonitor: Boolean = false) {
     val state by app.obd.state.collectAsState()
