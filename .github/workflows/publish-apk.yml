@@ -1,0 +1,75 @@
+# Publishes a signed APK that was pushed to the apk-drop branch (by tools/drop-release.sh) as a
+# GitHub release, then rebuilds the website so it shows the new version and download size.
+#
+# The branch holds only this workflow and release/: the APK, its version and the main commit it
+# was built from. It's force-pushed on every drop, so it never grows. See docs/wiki/Releasing.md.
+name: Publish APK
+
+on:
+  push:
+    branches: [apk-drop]
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Read the drop
+        id: drop
+        run: |
+          v=$(cat release/version.txt)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "commit=$(cat release/commit.txt)" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$v" >/dev/null; then
+            echo "::notice::v$v is already released; nothing to do."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Release notes
+        if: steps.drop.outputs.exists != 'true'
+        run: |
+          v=${{ steps.drop.outputs.version }}
+          git fetch -q origin main
+          git show "${{ steps.drop.outputs.commit }}:CHANGELOG.md" > CHANGELOG.md 2>/dev/null || git show origin/main:CHANGELOG.md > CHANGELOG.md
+          # The "## [x.y.z]" section of the changelog, without its heading.
+          awk -v ver="$v" '$0 ~ "^## \\[" ver "\\]" {on=1; next} on && /^## / {exit} on' CHANGELOG.md > notes.md || true
+          if [ ! -s notes.md ]; then echo "See CHANGELOG.md." > notes.md; fi
+          cp release/redline.apk redline.apk
+          sha256sum redline.apk > redline.apk.sha256
+          {
+            echo
+            echo "**Install:** download \`redline.apk\` on your phone and open it. Android 7.0 or newer. Updates install over earlier versions."
+            echo
+            echo "No adapter yet? Open the app and connect to the built-in simulator."
+            echo
+            echo "SHA-256: \`$(cut -d' ' -f1 redline.apk.sha256)\`"
+            echo
+            echo "Enjoying Redline? [Support it on Ko-fi](https://ko-fi.com/lionblaze55)"
+          } >> notes.md
+          cat notes.md
+
+      - name: Publish release
+        if: steps.drop.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=${{ steps.drop.outputs.version }}
+          gh release create "v$v" redline.apk redline.apk.sha256 \
+            --title "Redline $v" --notes-file notes.md --target "${{ steps.drop.outputs.commit }}" --latest
+
+      - name: Update the website
+        if: steps.drop.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref main
