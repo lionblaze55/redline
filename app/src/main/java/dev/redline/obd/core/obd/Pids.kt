@@ -226,7 +226,7 @@ object Pids {
 }
 
 /**
- * Values that aren't a single standard PID: calculated in ObdManager.derive, read from the adapter,
+ * Values that aren't a single standard PID: calculated in DriveComputer, read from the adapter,
  * measured by the phone (GPS, accelerometer) or decoded from J1939 broadcasts.
  */
 object Calculated {
